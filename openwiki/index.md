@@ -9,3 +9,4 @@ okf_version: "0.2"
 # Diretórios
 
 - [super-mario-world](super-mario-world/)
+- [hollow-knight](hollow-knight/)

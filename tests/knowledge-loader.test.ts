@@ -321,6 +321,60 @@ describe("descoberta multi-jogo e validação", () => {
   });
 });
 
+describe("loadKnowledge — integração com as páginas reais de Hollow Knight", () => {
+  const index: KnowledgeIndex = loadKnowledge("hollow-knight", "openwiki");
+
+  it("carrega o recorte curado pelo schema próprio do jogo", () => {
+    expect(index.game).toBe("hollow-knight");
+    expect(areasInOrder(index).map((a) => a.id)).toEqual([
+      "forgotten-crossroads",
+      "greenpath",
+      "fungal-wastes",
+      "city-of-tears",
+      "crystal-peak",
+    ]);
+    expect(index.items).toHaveLength(5);
+    expect(index.bosses).toHaveLength(5);
+    expect(index.levels).toHaveLength(5);
+    expect(index.switchPalaces).toEqual([]);
+  });
+
+  it("declara o gate da demo em area.prerequisites e preserva evidências em items/", () => {
+    const crystalPeak = index.areas.find((a) => a.id === "crystal-peak");
+    expect(crystalPeak?.prerequisites).toEqual(["lumafly-lantern"]);
+
+    const lantern = index.items.find((i) => i.id === "lumafly-lantern");
+    expect(lantern?.unlocks).toContain("crystal-peak");
+    expect(lantern?.recommendedFor).toContain("crystal-guardian");
+    expect(lantern?.wikiPage).toBe(
+      "openwiki/hollow-knight/items/lumafly-lantern.md",
+    );
+
+    const claw = index.items.find((i) => i.id === "mantis-claw");
+    expect(claw?.recommendedFor).toEqual(["fungal-wastes", "mantis-lords"]);
+  });
+
+  it("associa cada boss ao level do índice e mapeia o nome canônico level", () => {
+    const guardian = index.bosses.find((b) => b.id === "crystal-guardian");
+    expect(guardian?.level).toBe("crystal-guardian-arena");
+    expect(guardian?.wikiPage).toBe(
+      "openwiki/hollow-knight/bosses/crystal-guardian.md",
+    );
+
+    const level = levelById(index, "crystal-guardian-arena");
+    expect(level?.area).toBe("crystal-peak");
+    expect(level?.kind).toBe("main");
+    expect(level?.boss).toBe(true);
+  });
+
+  it("registra todos os jogos descobertos em openwiki/", () => {
+    const registry = loadGameRegistry("openwiki");
+    expect(registry.slugs()).toEqual(["hollow-knight", "super-mario-world"]);
+    expect(registry.get("hollow-knight")?.items).toHaveLength(5);
+    expect(registry.get("super-mario-world")?.areas).toHaveLength(6);
+  });
+});
+
 describe("loadKnowledge — integração com as páginas reais de SMW", () => {
   const index: KnowledgeIndex = loadKnowledge(
     "super-mario-world",

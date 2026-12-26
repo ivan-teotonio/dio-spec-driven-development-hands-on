@@ -22,9 +22,12 @@ Esta wiki é a **base de conhecimento dos jogos** do Game Copilot: mundo, progre
 | Jogo | Pasta | Estado |
 |---|---|---|
 | Super Mario World | `super-mario-world/` | em construção — schema e mundo curado; entidades em ingestão |
+| Hollow Knight | `hollow-knight/` | recorte curado — 5 áreas, 5 bosses, 5 itens e arenas do caminho principal |
 
 - **`super-mario-world/schema.md`** — os tipos de página (`area`, `level`, `switch-palace`, `power-up`, `boss`) e campos obrigatórios.
 - **`super-mario-world/world-map.md`** — áreas, gating (secret exits/keyholes/Switch Palaces), power-ups, bosses e fontes.
+- **`hollow-knight/schema.md`** — os tipos de página (`area`, `level`, `item`, `boss`) e campos obrigatórios; gates em `area.prerequisites`.
+- **`hollow-knight/world-map.md`** — áreas, gating por item, arenas de boss, itens e fontes da curadoria.
 
 ## Como adicionar um jogo novo
 

@@ -15,6 +15,7 @@ Cada jogo tem uma pasta com o slug do título (`openwiki/<game-slug>/`), contend
 ## Estado atual
 
 - `super-mario-world/` — em construção (ingestão do detonado PC do Paulo + validação canônica via Super Mario Wiki).
+- `hollow-knight/` — recorte curado (5 áreas, 5 bosses, 5 itens) com curadoria registrada em `knowledge/sources/hollow-knight-curation.md`.
 
 ## Regras de conteúdo (obrigatórias)
 
@@ -26,3 +27,4 @@ Cada jogo tem uma pasta com o slug do título (`openwiki/<game-slug>/`), contend
 ## Vocabulário (por jogo)
 
 - **super-mario-world**: perfis `casual`, `completionist`, `speedrunner`; eventos `area_entered`, `level_started`, `level_completed`, `inventory_opened`, `boss_engaged`. **Avoid**: "quest", "batalha", "grafo tipado".
+- **hollow-knight**: itens permanentemente adquiridos via `item_acquired`; `level` como arena/desafio; gates em `area.prerequisites`. **Avoid**: "quest", "batalha", "castelo" para arenas do HK.
