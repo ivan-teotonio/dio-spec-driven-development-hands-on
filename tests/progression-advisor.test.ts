@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GAME_TOPIC,
   type GameEvent,
@@ -9,6 +9,7 @@ import {
   type KnowledgeIndex,
   type KnowledgeLevel,
 } from "../src/domain/knowledge/knowledge-index.js";
+import { GameRegistry } from "../src/domain/knowledge/game-registry.js";
 import { EventBusService } from "../src/application/event-bus/event-bus.service.js";
 import { ProgressionAdvisorService } from "../src/application/advisor/progression-advisor.service.js";
 import { EventBusDouble } from "./helpers/event-bus-double.js";
@@ -103,6 +104,13 @@ const FIXTURE_INDEX: KnowledgeIndex = {
   ],
 };
 
+function fixtureRegistry(): GameRegistry {
+  return new GameRegistry([
+    ["super-mario-world", FIXTURE_INDEX],
+    ["hollow-knight", { ...FIXTURE_INDEX, game: "hollow-knight" }],
+  ]);
+}
+
 describe("ProgressionAdvisor (pela seam do barramento)", () => {
   let bus: EventBusService;
   let recommendations: RecommendationView[];
@@ -110,7 +118,7 @@ describe("ProgressionAdvisor (pela seam do barramento)", () => {
   beforeEach(() => {
     recommendations = [];
     bus = new EventBusDouble();
-    new ProgressionAdvisorService(bus, FIXTURE_INDEX);
+    new ProgressionAdvisorService(bus, fixtureRegistry());
     bus.subscribe("game/recommendations", (e) => {
       const data = e.data as unknown as Omit<RecommendationView, "sessionId">;
       recommendations.push({ ...data, game: e.game, sessionId: e.sessionId });
@@ -183,6 +191,24 @@ describe("ProgressionAdvisor (pela seam do barramento)", () => {
       ),
     );
     expect(recommendations.at(-1)?.game).toBe("hollow-knight");
+  });
+
+  it("ignora jogo desconhecido com log, sem publicar recomendação", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    bus.publish(
+      makeEvent(
+        GAME_TOPIC.bossEngaged,
+        "s1",
+        1,
+        { boss: "wendy", level: "wendys-castle" },
+        "jogo-inexistente",
+      ),
+    );
+    expect(recommendations).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("jogo-inexistente"),
+    );
+    warn.mockRestore();
   });
 });
 

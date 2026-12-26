@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GAME_TOPIC,
   type GameEvent,
   type GameTopic,
 } from "../src/domain/events/game-events.js";
+import { GameRegistry } from "../src/domain/knowledge/game-registry.js";
+import { type KnowledgeIndex } from "../src/domain/knowledge/knowledge-index.js";
 import { EventBusService } from "../src/application/event-bus/event-bus.service.js";
 import { PlayerProfilerService } from "../src/application/profiler/player-profiler.service.js";
 import { EventBusDouble } from "./helpers/event-bus-double.js";
@@ -51,6 +53,24 @@ function publishLevel(
   );
 }
 
+function emptyIndex(game: string): KnowledgeIndex {
+  return {
+    game,
+    areas: [],
+    levels: [],
+    switchPalaces: [],
+    items: [],
+    bosses: [],
+  };
+}
+
+function fixtureRegistry(): GameRegistry {
+  return new GameRegistry([
+    ["super-mario-world", emptyIndex("super-mario-world")],
+    ["hollow-knight", emptyIndex("hollow-knight")],
+  ]);
+}
+
 describe("PlayerProfiler (pela seam do barramento)", () => {
   let bus: EventBusService;
   let profiles: ProfileChangedView[];
@@ -58,7 +78,7 @@ describe("PlayerProfiler (pela seam do barramento)", () => {
   beforeEach(() => {
     profiles = [];
     bus = new EventBusDouble();
-    new PlayerProfilerService(bus);
+    new PlayerProfilerService(bus, fixtureRegistry());
     bus.subscribe("game/profile_changed", (e) => {
       const data = e.data as unknown as Omit<ProfileChangedView, "sessionId">;
       profiles.push({ ...data, game: e.game, sessionId: e.sessionId });
@@ -198,5 +218,25 @@ describe("PlayerProfiler (pela seam do barramento)", () => {
     expect(profiles).toHaveLength(1);
     expect(profiles[0]?.game).toBe("hollow-knight");
     expect(profiles[0]?.sessionId).toBe("s1");
+  });
+
+  it("ignora jogo desconhecido com log, sem publicar perfil", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 5; i++) {
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.areaEntered,
+          "s1",
+          i,
+          { area: "forgotten-crossroads" },
+          "jogo-inexistente",
+        ),
+      );
+    }
+    expect(profiles).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("jogo-inexistente"),
+    );
+    warn.mockRestore();
   });
 });

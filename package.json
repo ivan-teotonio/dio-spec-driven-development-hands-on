@@ -11,7 +11,7 @@
     "demo": "tsx src/game/demo.ts",
     "broker:up": "podman compose up -d",
     "broker:down": "podman compose down",
-    "check:wiki": "node scripts/check-wiki.mjs"
+    "check:wiki": "tsx scripts/check-wiki.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.5.1",

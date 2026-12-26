@@ -10,11 +10,35 @@ import {
   type KnowledgeIndex,
 } from "../src/domain/knowledge/knowledge-index.js";
 import {
+  discoverGameSlugs,
   KnowledgeLoaderError,
+  loadGameRegistry,
   loadKnowledge,
+  validateWiki,
+  WikiValidationError,
 } from "../src/infrastructure/knowledge/knowledge-loader.js";
+import { parseSchemaManifest } from "../src/infrastructure/knowledge/wiki-schema.js";
+
+const LEVEL_ROW =
+  "| `level` | `id`, `name`, `area`, `kind`, `exits`, `prerequisites`, `rewards`, `boss` | nó de progressão |";
+
+function schema(rows: string[]): string {
+  return [
+    "# Schema de teste",
+    "",
+    "| `type` | Campos obrigatórios | Papel |",
+    "|---|---|---|",
+    ...rows,
+    "",
+  ].join("\n");
+}
 
 const FIXTURE_LEVEL = (): string => [
+  "---",
+  "sources:",
+  "  - resource: repo://fixture",
+  "---",
+  "",
   "```yaml",
   "type: level",
   "id: forest-of-illusion-4",
@@ -34,6 +58,23 @@ const FIXTURE_LEVEL = (): string => [
   "A saída normal da Forest of Illusion 4 não progride.",
 ].join("\n");
 
+function itemPage(id: string, withEffect = true): string {
+  return [
+    "---",
+    "sources:",
+    "  - resource: repo://fixture",
+    "---",
+    "",
+    "```yaml",
+    "type: item",
+    `id: ${id}`,
+    `name: ${id}`,
+    ...(withEffect ? ["effect: ilumina passagens"] : []),
+    "```",
+    "",
+  ].join("\n");
+}
+
 let fixtureRootDir: string | undefined;
 
 function fixtureRoot(): string {
@@ -41,8 +82,24 @@ function fixtureRoot(): string {
   return fixtureRootDir;
 }
 
-function writePage(root: string, dir: string, file: string, body: string): void {
-  const dirPath = join(root, "jogo-teste", dir);
+function writeSchema(
+  root: string,
+  slug: string,
+  rows: string[] = [LEVEL_ROW],
+): void {
+  const gameDir = join(root, slug);
+  mkdirSync(gameDir, { recursive: true });
+  writeFileSync(join(gameDir, "schema.md"), schema(rows));
+}
+
+function writePage(
+  root: string,
+  slug: string,
+  dir: string,
+  file: string,
+  body: string,
+): void {
+  const dirPath = join(root, slug, dir);
   mkdirSync(dirPath, { recursive: true });
   writeFileSync(join(dirPath, file), body);
 }
@@ -52,10 +109,44 @@ afterEach(() => {
   fixtureRootDir = undefined;
 });
 
+describe("parseSchemaManifest", () => {
+  it("extrai tipos e campos obrigatórios da tabela do schema.md", () => {
+    const manifest = parseSchemaManifest(
+      schema([
+        LEVEL_ROW,
+        "| `item` | `id`, `name`, `effect`, `recommended-for` | item |",
+      ]),
+    );
+    expect(manifest.level).toEqual([
+      "id",
+      "name",
+      "area",
+      "kind",
+      "exits",
+      "prerequisites",
+      "rewards",
+      "boss",
+    ]);
+    expect(manifest.item).toEqual([
+      "id",
+      "name",
+      "effect",
+      "recommendedFor",
+    ]);
+  });
+
+  it("rejeita schema sem tabela de tipos", () => {
+    expect(() => parseSchemaManifest("# Sem tabela\n", "schema.md")).toThrowError(
+      /manifesto de tipos ausente/,
+    );
+  });
+});
+
 describe("loadKnowledge (fixtures)", () => {
   it("monta o índice a partir das páginas do jogo e responde consultas", () => {
     const root = fixtureRoot();
-    writePage(root, "levels", "forest-of-illusion-4.md", FIXTURE_LEVEL());
+    writeSchema(root, "jogo-teste");
+    writePage(root, "jogo-teste", "levels", "forest-of-illusion-4.md", FIXTURE_LEVEL());
     const index: KnowledgeIndex = loadKnowledge("jogo-teste", root);
 
     expect(index.game).toBe("jogo-teste");
@@ -69,7 +160,8 @@ describe("loadKnowledge (fixtures)", () => {
 
   it("normaliza chaves kebab-case para camelCase no índice", () => {
     const root = fixtureRoot();
-    writePage(root, "levels", "forest-of-illusion-4.md", FIXTURE_LEVEL());
+    writeSchema(root, "jogo-teste");
+    writePage(root, "jogo-teste", "levels", "forest-of-illusion-4.md", FIXTURE_LEVEL());
     const index: KnowledgeIndex = loadKnowledge("jogo-teste", root);
 
     const nivel = levelById(index, "forest-of-illusion-4");
@@ -82,31 +174,70 @@ describe("loadKnowledge (fixtures)", () => {
 
   it("derruba o load com arquivo + campo quando o campo obrigatório falta", () => {
     const root = fixtureRoot();
+    writeSchema(root, "jogo-teste");
     const semNome = FIXTURE_LEVEL().replace("name: Forest of Illusion 4\n", "");
-    writePage(root, "levels", "quebrada.md", semNome);
+    writePage(root, "jogo-teste", "levels", "quebrada.md", semNome);
 
     expect(() => loadKnowledge("jogo-teste", root)).toThrowError(
       /quebrada\.md.*campo obrigatório "name" ausente/,
     );
   });
 
-  it("derruba o load quando o type não corresponde à pasta", () => {
+  it("usa o schema do jogo para exigir campos (não apenas um manifesto fixo)", () => {
     const root = fixtureRoot();
-    const pagina = FIXTURE_LEVEL().replace("type: level", "type: power-up");
-    writePage(root, "levels", "tipo-errado.md", pagina);
+    writeSchema(root, "jogo-teste", [
+      LEVEL_ROW,
+      "| `item` | `id`, `name`, `effect` | item |",
+    ]);
+    writePage(root, "jogo-teste", "items", "lanterna.md", itemPage("lanterna", false));
 
     expect(() => loadKnowledge("jogo-teste", root)).toThrowError(
-      /tipo-errado\.md.*esperado "level"/,
+      /lanterna\.md.*campo obrigatório "effect" ausente/,
+    );
+  });
+
+  it("derruba o load quando o type não está declarado no schema do jogo", () => {
+    const root = fixtureRoot();
+    writeSchema(root, "jogo-teste");
+    const pagina = FIXTURE_LEVEL().replace("type: level", "type: power-up");
+    writePage(root, "jogo-teste", "levels", "tipo-errado.md", pagina);
+
+    expect(() => loadKnowledge("jogo-teste", root)).toThrowError(
+      /tipo-errado\.md.*não declarado no schema/,
     );
   });
 
   it("derruba o load quando a página não tem bloco de dados", () => {
     const root = fixtureRoot();
-    writePage(root, "levels", "sem-bloco.md", "# Só prosa, sem yaml\n");
-    writePage(root, "levels", "ok.md", FIXTURE_LEVEL());
+    writeSchema(root, "jogo-teste");
+    writePage(root, "jogo-teste", "levels", "sem-bloco.md", "# Só prosa, sem yaml\n");
+    writePage(root, "jogo-teste", "levels", "ok.md", FIXTURE_LEVEL());
 
     expect(() => loadKnowledge("jogo-teste", root)).toThrowError(
       /sem-bloco\.md.*bloco de dados/,
+    );
+  });
+
+  it("exige fontes (provenance) em toda página de entidade", () => {
+    const root = fixtureRoot();
+    writeSchema(root, "jogo-teste");
+    const semFontes = FIXTURE_LEVEL().replace(
+      "---\nsources:\n  - resource: repo://fixture\n---\n\n",
+      "",
+    );
+    writePage(root, "jogo-teste", "levels", "sem-fonte.md", semFontes);
+
+    expect(() => loadKnowledge("jogo-teste", root)).toThrowError(
+      /sem-fonte\.md.*fontes obrigatórias/,
+    );
+  });
+
+  it("exige schema.md no diretório do jogo", () => {
+    const root = fixtureRoot();
+    writePage(root, "sem-schema", "levels", "ok.md", FIXTURE_LEVEL());
+
+    expect(() => loadKnowledge("sem-schema", root)).toThrowError(
+      /schema\.md ausente/,
     );
   });
 
@@ -115,6 +246,78 @@ describe("loadKnowledge (fixtures)", () => {
     expect(() => loadKnowledge("jogo-inexistente", root)).toThrowError(
       /ausente/,
     );
+  });
+});
+
+describe("descoberta multi-jogo e validação", () => {
+  function twoGameRoot(): string {
+    const root = fixtureRoot();
+    writeSchema(root, "game-a", [LEVEL_ROW]);
+    writePage(root, "game-a", "levels", "forest-of-illusion-4.md", FIXTURE_LEVEL());
+    writeSchema(root, "game-b", [
+      "| `item` | `id`, `name`, `effect` | item |",
+    ]);
+    writePage(root, "game-b", "items", "lanterna.md", itemPage("lanterna"));
+    return root;
+  }
+
+  it("descobre todos os diretórios de jogo com schema.md", () => {
+    const root = twoGameRoot();
+    mkdirSync(join(root, "sem-schema"));
+    expect(discoverGameSlugs(root)).toEqual(["game-a", "game-b"]);
+  });
+
+  it("monta o registro slug → KnowledgeIndex para cada jogo", () => {
+    const registry = loadGameRegistry(twoGameRoot());
+
+    expect(registry.slugs()).toEqual(["game-a", "game-b"]);
+    expect(registry.has("game-a")).toBe(true);
+    expect(registry.get("game-a")?.levels.map((l) => l.id)).toEqual([
+      "forest-of-illusion-4",
+    ]);
+    expect(registry.get("game-b")?.items.map((i) => i.id)).toEqual([
+      "lanterna",
+    ]);
+    expect(registry.get("game-b")?.game).toBe("game-b");
+    expect(registry.get("desconhecido")).toBeUndefined();
+  });
+
+  it("falha rápido se qualquer jogo do registro estiver inválido", () => {
+    const root = twoGameRoot();
+    writePage(root, "game-b", "items", "quebrado.md", itemPage("quebrado", false));
+
+    expect(() => loadGameRegistry(root)).toThrowError(
+      /jogo "game-b" inválido.*quebrado\.md.*campo obrigatório "effect" ausente/,
+    );
+  });
+
+  it("valida todos os jogos descobertos pelo próprio schema", () => {
+    const root = twoGameRoot();
+    expect(validateWiki(root)).toEqual({ games: ["game-a", "game-b"], pages: 2 });
+  });
+
+  it("a validação de wiki rejeita página fora do schema do próprio jogo", () => {
+    const root = twoGameRoot();
+    writePage(root, "game-b", "items", "fora.md", FIXTURE_LEVEL());
+
+    let error: unknown;
+    try {
+      validateWiki(root);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(WikiValidationError);
+    expect((error as WikiValidationError).failures.join("\n")).toMatch(
+      /fora\.md.*não declarado no schema/,
+    );
+  });
+
+  it("rejeita schema.md sem manifesto na validação", () => {
+    const root = fixtureRoot();
+    mkdirSync(join(root, "game-sem-schema"), { recursive: true });
+    writeFileSync(join(root, "game-sem-schema", "schema.md"), "# vazio\n");
+
+    expect(() => validateWiki(root)).toThrowError(WikiValidationError);
   });
 });
 

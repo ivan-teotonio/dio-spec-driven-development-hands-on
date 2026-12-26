@@ -7,6 +7,10 @@ import {
 } from "../../domain/events/game-events.js";
 import { EventBusService } from "../event-bus/event-bus.service.js";
 import {
+  GAME_REGISTRY,
+  GameRegistry,
+} from "../../domain/knowledge/game-registry.js";
+import {
   inferProfile,
   observe,
   type ProfileResult,
@@ -30,6 +34,7 @@ export class PlayerProfilerService {
 
   constructor(
     @Inject(EventBusService) private readonly bus: EventBusService,
+    @Inject(GAME_REGISTRY) private readonly games: GameRegistry,
   ) {
     this.subscribeTelemetry();
   }
@@ -45,6 +50,10 @@ export class PlayerProfilerService {
 
   private onTelemetry(event: GameEvent): void {
     const game = resolveGame(event);
+    if (!this.games.has(game)) {
+      console.warn(`[player-profiler] jogo desconhecido "${game}" ignorado`);
+      return;
+    }
     const key = `${game}:${event.sessionId}`;
     const state = this.sessions.get(key) ?? [];
     const next = observe(state, event);
