@@ -18,6 +18,7 @@ interface RecommendationView {
   profile: string;
   message: string;
   evidence: { wikiPage: string };
+  game?: string | undefined;
   sessionId: string;
 }
 
@@ -78,7 +79,7 @@ describe("ProgressionAdvisor (pela seam do barramento)", () => {
     new ProgressionAdvisorService(bus, FIXTURE_INDEX);
     bus.subscribe("game/recommendations", (e) => {
       const data = e.data as unknown as Omit<RecommendationView, "sessionId">;
-      recommendations.push({ ...data, sessionId: e.sessionId });
+      recommendations.push({ ...data, game: e.game, sessionId: e.sessionId });
     });
   });
 
@@ -128,6 +129,27 @@ describe("ProgressionAdvisor (pela seam do barramento)", () => {
     );
     expect(objetivos.length).toBeLessThanOrEqual(1);
   });
+
+  it("propaga o game da sessão na recomendação (default super-mario-world)", () => {
+    bus.publish(
+      makeEvent(GAME_TOPIC.bossEngaged, "s1", 2, {
+        boss: "wendy",
+        level: "wendys-castle",
+      }),
+    );
+    expect(recommendations[0]?.game).toBe("super-mario-world");
+
+    bus.publish(
+      makeEvent(
+        GAME_TOPIC.bossEngaged,
+        "s1",
+        3,
+        { boss: "wendy", level: "wendys-castle" },
+        "hollow-knight",
+      ),
+    );
+    expect(recommendations.at(-1)?.game).toBe("hollow-knight");
+  });
 });
 
 function makeEvent<T extends GameTopic>(
@@ -135,8 +157,9 @@ function makeEvent<T extends GameTopic>(
   sessionId: string,
   ts: number,
   data: Record<string, unknown> = {},
+  game?: string,
 ): GameEvent<T> {
-  return { type: topic, sessionId, ts, data } as unknown as GameEvent<T>;
+  return { type: topic, game, sessionId, ts, data } as unknown as GameEvent<T>;
 }
 
 export type { PlayerProfile };

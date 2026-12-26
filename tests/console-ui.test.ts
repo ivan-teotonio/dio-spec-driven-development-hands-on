@@ -16,9 +16,11 @@ function recommendationEvent(
   profile: string,
   source: string,
   wikiPage: string,
+  game?: string,
 ): GameEvent<"game/recommendations"> {
   return {
     type: "game/recommendations",
+    game,
     sessionId: "s1",
     ts,
     data: { source, profile, message, evidence: { wikiPage } },
@@ -42,6 +44,24 @@ describe("formatRecommendation", () => {
     expect(line).toContain("(perfil: casual)");
     expect(line).toContain("não progride");
     expect(line).toContain("evidência: openwiki/super-mario-world/levels/forest-of-illusion-4.md");
+    expect(line).toContain("super-mario-world");
+  });
+
+  it("exibe o jogo da sessão no cabeçalho", () => {
+    const line = formatRecommendation(
+      recommendationEvent(
+        10,
+        "Leve a Lumafly Lantern.",
+        "casual",
+        "progression-advisor",
+        "openwiki/hollow-knight/items/lumafly-lantern.md",
+        "hollow-knight",
+      ),
+    );
+
+    expect(line).toContain("hollow-knight");
+    expect(line).toContain("(perfil: casual)");
+    expect(line).toContain("openwiki/hollow-knight/items/lumafly-lantern.md");
   });
 });
 

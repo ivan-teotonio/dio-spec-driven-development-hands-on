@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   GAME_TOPIC,
+  resolveGame,
   type GameEvent,
   type PlayerProfile,
 } from "../../domain/events/game-events.js";
@@ -30,14 +31,10 @@ export class PlayerProfilerService {
   constructor(
     @Inject(EventBusService) private readonly bus: EventBusService,
   ) {
-    this.bus.subscribe(GAME_TOPIC.areaEntered, (e) => this.onTelemetry(e));
-    this.bus.subscribe(GAME_TOPIC.levelStarted, (e) => this.onTelemetry(e));
-    this.bus.subscribe(GAME_TOPIC.levelCompleted, (e) => this.onTelemetry(e));
-    this.bus.subscribe(GAME_TOPIC.inventoryOpened, (e) => this.onTelemetry(e));
-    this.bus.subscribe(GAME_TOPIC.bossEngaged, (e) => this.onTelemetry(e));
+    this.subscribeTelemetry();
   }
 
-  onModuleInit(): void {
+  private subscribeTelemetry(): void {
     this.bus.subscribe(GAME_TOPIC.areaEntered, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.levelStarted, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.levelCompleted, (e) => this.onTelemetry(e));
@@ -46,14 +43,16 @@ export class PlayerProfilerService {
   }
 
   private onTelemetry(event: GameEvent): void {
-    const state = this.sessions.get(event.sessionId) ?? [];
+    const game = resolveGame(event);
+    const key = `${game}:${event.sessionId}`;
+    const state = this.sessions.get(key) ?? [];
     const next = observe(state, event);
-    this.sessions.set(event.sessionId, next);
+    this.sessions.set(key, next);
 
     const result: ProfileResult | undefined = inferProfile(next);
     if (!result) return;
 
-    const previous = this.inferred.get(event.sessionId);
+    const previous = this.inferred.get(key);
     if (previous?.profile === result.profile) return;
 
     const snapshot: ProfileSnapshot = {
@@ -61,9 +60,10 @@ export class PlayerProfilerService {
       confidence: result.confidence,
       signals: result.signals,
     };
-    this.inferred.set(event.sessionId, snapshot);
+    this.inferred.set(key, snapshot);
     this.bus.publish({
       type: GAME_TOPIC.profileChanged,
+      game,
       sessionId: event.sessionId,
       ts: event.ts,
       data: snapshot,

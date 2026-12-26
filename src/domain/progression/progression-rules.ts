@@ -7,6 +7,7 @@ import {
 export type AdvisorSource = "progression-advisor";
 
 export interface PlayerWorldState {
+  game: string;
   sessionId: string;
   profile: PlayerProfile;
   completedLevels: string[];
@@ -19,8 +20,10 @@ export interface PlayerWorldState {
 export function emptyWorldState(
   sessionId: string,
   profile: PlayerProfile,
+  game = "super-mario-world",
 ): PlayerWorldState {
   return {
+    game,
     sessionId,
     profile,
     completedLevels: [],
