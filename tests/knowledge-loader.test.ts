@@ -335,7 +335,10 @@ describe("loadKnowledge — integração com as páginas reais de Hollow Knight"
     ]);
     expect(index.items).toHaveLength(5);
     expect(index.bosses).toHaveLength(5);
-    expect(index.levels).toHaveLength(5);
+    expect(index.levels).toHaveLength(7);
+    expect(index.levels.filter((l) => l.kind === "side").map((l) => l.id)).toEqual(
+      ["ancestral-mound", "lake-of-unn"],
+    );
     expect(index.switchPalaces).toEqual([]);
   });
 

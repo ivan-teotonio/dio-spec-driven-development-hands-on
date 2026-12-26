@@ -239,4 +239,136 @@ describe("PlayerProfiler (pela seam do barramento)", () => {
     );
     warn.mockRestore();
   });
+
+  describe("Hollow Knight (ProfileConfig próprio)", () => {
+    const HK = "hollow-knight";
+
+    it("classifica speedrunner com mediana < 180 s e zero opcionais/desvios", () => {
+      publishLevel(bus, "hk1", 0, "false-knight-arena", 100_000, "normal", HK);
+      publishLevel(bus, "hk1", 100_000, "hornet-arena", 120_000, "normal", HK);
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 250_000, { area: "greenpath" }, HK),
+      );
+
+      const last = profiles.at(-1);
+      expect(last?.game).toBe(HK);
+      expect(last?.profile).toBe("speedrunner");
+      expect(last?.confidence).toBe(1);
+      expect(last?.signals).toContain("sem-opcionais");
+    });
+
+    it("não classifica speedrunner quando a mediana atinge 180 s", () => {
+      publishLevel(bus, "hk1", 0, "false-knight-arena", 180_000, "normal", HK);
+      publishLevel(bus, "hk1", 180_000, "hornet-arena", 180_000, "normal", HK);
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 400_000, { area: "greenpath" }, HK),
+      );
+
+      expect(profiles.at(-1)?.profile).toBe("casual");
+    });
+
+    it("classifica casual por padrão (ritmo lento, poucas coletas)", () => {
+      publishLevel(bus, "hk1", 0, "false-knight-arena", 200_000, "normal", HK);
+      publishLevel(bus, "hk1", 200_000, "hornet-arena", 220_000, "normal", HK);
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 500_000, { area: "greenpath" }, HK),
+      );
+
+      expect(profiles.at(-1)?.profile).toBe("casual");
+      expect(profiles.at(-1)?.confidence).toBe(1);
+    });
+
+    it("trata saída não normal como desvio (não é speedrunner)", () => {
+      publishLevel(bus, "hk1", 0, "false-knight-arena", 60_000, "secret", HK);
+      publishLevel(bus, "hk1", 60_000, "hornet-arena", 70_000, "normal", HK);
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 150_000, { area: "greenpath" }, HK),
+      );
+
+      expect(profiles.at(-1)?.profile).toBe("casual");
+    });
+
+    it("classifica completionist com 2 áreas opcionais (kind: side)", () => {
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.levelCompleted,
+          "hk1",
+          1,
+          { level: "ancestral-mound", exit: "normal", durationMs: 200_000 },
+          HK,
+        ),
+      );
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.levelCompleted,
+          "hk1",
+          2,
+          { level: "lake-of-unn", exit: "normal", durationMs: 200_000 },
+          HK,
+        ),
+      );
+      for (let i = 0; i < 3; i++) {
+        bus.publish(
+          makeEvent(GAME_TOPIC.areaEntered, "hk1", 10 + i, { area: "greenpath" }, HK),
+        );
+      }
+
+      expect(profiles.at(-1)?.profile).toBe("completionist");
+      expect(profiles.at(-1)?.confidence).toBe(0.5);
+    });
+
+    it("classifica completionist com 2 itens opcionais adquiridos", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.itemAcquired, "hk1", 1, { item: "mantis-claw" }, HK),
+      );
+      bus.publish(
+        makeEvent(GAME_TOPIC.itemAcquired, "hk1", 2, { item: "desolate-dive" }, HK),
+      );
+      for (let i = 0; i < 3; i++) {
+        bus.publish(
+          makeEvent(GAME_TOPIC.areaEntered, "hk1", 10 + i, { area: "greenpath" }, HK),
+        );
+      }
+
+      expect(profiles.at(-1)?.profile).toBe("completionist");
+    });
+
+    it("classifica completionist com 4 coletas (item_acquired + inventory_opened)", () => {
+      for (const item of ["mothwing-cloak", "city-crest", "lumafly-lantern", "city-crest"]) {
+        bus.publish(
+          makeEvent(GAME_TOPIC.itemAcquired, "hk1", 1, { item }, HK),
+        );
+      }
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 5, { area: "greenpath" }, HK),
+      );
+
+      expect(profiles.at(-1)?.profile).toBe("completionist");
+    });
+
+    it("confiança 1 quando completa opcionais e coletas", () => {
+      for (const [ts, item] of [
+        [1, "mantis-claw"],
+        [2, "desolate-dive"],
+        [3, "city-crest"],
+        [4, "mothwing-cloak"],
+        [5, "lumafly-lantern"],
+      ] as const) {
+        bus.publish(makeEvent(GAME_TOPIC.itemAcquired, "hk1", ts, { item }, HK));
+      }
+
+      expect(profiles.at(-1)?.profile).toBe("completionist");
+      expect(profiles.at(-1)?.confidence).toBe(1);
+    });
+
+    it("item principal adquirido não conta como conteúdo opcional", () => {
+      publishLevel(bus, "hk1", 0, "false-knight-arena", 100_000, "normal", HK);
+      bus.publish(
+        makeEvent(GAME_TOPIC.itemAcquired, "hk1", 50_000, { item: "city-crest" }, HK),
+      );
+      publishLevel(bus, "hk1", 100_000, "hornet-arena", 120_000, "normal", HK);
+
+      expect(profiles.at(-1)?.profile).toBe("speedrunner");
+    });
+  });
 });

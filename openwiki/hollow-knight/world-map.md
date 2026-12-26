@@ -21,10 +21,16 @@ Recorte curado de Hollow Knight para o Game Copilot: 5 áreas, 5 bosses, 5 itens
 | 1 | Forgotten Crossroads | — | False Knight / `false-knight-arena` |
 | 2 | Greenpath | — | Hornet / `hornet-arena` |
 | 3 | Fungal Wastes | `mothwing-cloak` | Mantis Lords / `mantis-lords-arena` |
-| 4 | City of Tears | `city-crest`, `mantis-claw` | Soul Master / `soul-master-arena` |
+| 4 | City of Tears | `city-crest` | Soul Master / `soul-master-arena` |
 | 5 | Crystal Peak | `lumafly-lantern` | Crystal Guardian / `crystal-guardian-arena` |
 
 O **gate da demo** é entrar em `crystal-peak` sem `lumafly-lantern`: a área tem `prerequisites: [lumafly-lantern]` e a recomendação determinística aponta a página do item (`openwiki/hollow-knight/items/lumafly-lantern.md`).
+
+## Conteúdo opcional
+
+- `ancestral-mound` (level `kind: side` em Forgotten Crossroads)
+- `lake-of-unn` (level `kind: side` em Greenpath)
+- itens opcionais no recorte: `mantis-claw` e `desolate-dive`
 
 ## Itens e contextos de preparo
 

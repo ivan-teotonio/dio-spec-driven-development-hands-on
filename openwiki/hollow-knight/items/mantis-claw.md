@@ -7,7 +7,7 @@ sources:
 
 # Mantis Claw
 
-Habilidade encontrada em Mantis Village, Fungal Wastes. Permite agarrar e saltar das paredes (wall cling/jump) e é usada para escalar a área do portão de City of Tears.
+Habilidade encontrada em Mantis Village, Fungal Wastes. Permite agarrar e saltar das paredes (wall cling/jump); no recorte curado, é conteúdo opcional recomendado para a travessia de Fungal Wastes e para os Mantis Lords.
 
 ## Dados
 
@@ -16,6 +16,6 @@ type: item
 id: mantis-claw
 name: Mantis Claw
 effect: permite agarrar e saltar das paredes
-unlocks: [city-of-tears]
+unlocks: []
 recommended-for: [fungal-wastes, mantis-lords]
 ```

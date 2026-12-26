@@ -7,7 +7,7 @@ sources:
 
 # Desolate Dive
 
-Habilidade concedida por Soul Master em City of Tears. É uma investida descendente que quebra pisos frágeis, incluindo a entrada alternativa de Crystal Peak.
+Habilidade concedida por Soul Master em City of Tears. É uma investida descendente que quebra pisos frágeis, incluindo a entrada alternativa de Crystal Peak; no recorte curado, é conteúdo opcional.
 
 ## Dados
 

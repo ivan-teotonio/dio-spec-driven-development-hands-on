@@ -1,16 +1,18 @@
 // As regras puras de inferência de perfil — sem Nest, testáveis sem framework.
-// A linguagem do domínio: perfis casual, completionist e speedrunner.
+// A linguagem do domínio: perfis globais casual, completionist e speedrunner,
+// parametrizados por `ProfileConfig` do jogo.
 
 import {
   GAME_TOPIC,
   type GameEvent,
   type PlayerProfile,
 } from "../events/game-events.js";
+import {
+  SMW_PROFILE_CONFIG,
+  type ProfileConfig,
+} from "./profile-config.js";
 
-export const BOOTSTRAP_EVENTS = 5;
-const SPEED_MEDIAN_MS = 60_000;
-const COMPLETION_SECRETS = 2;
-const COMPLETION_COLLECTS = 4;
+export const BOOTSTRAP_EVENTS = SMW_PROFILE_CONFIG.bootstrapEvents;
 
 export interface ProfileResult {
   profile: PlayerProfile;
@@ -25,6 +27,10 @@ type LevelCompletedEvent = Extract<
 type InventoryOpenedEvent = Extract<
   GameEvent,
   { type: typeof GAME_TOPIC.inventoryOpened }
+>;
+type ItemAcquiredEvent = Extract<
+  GameEvent,
+  { type: typeof GAME_TOPIC.itemAcquired }
 >;
 
 export function observe(
@@ -48,51 +54,114 @@ export interface ProfilerSignals {
   noSecrets: boolean;
   plentySecrets: boolean;
   plentyCollects: boolean;
+  /** Total de coletas (item_acquired e/ou inventory_opened conforme config). */
+  collects: number;
+  /** Saídas não normais observadas. */
+  nonNormalExits: number;
+  /** Quantidade de tokens opcionais distintos (levels/áreas/itens). */
+  optionalCount: number;
+  noOptional: boolean;
+  plentyOptional: boolean;
 }
 
-export function collectSignals(state: readonly GameEvent[]): ProfilerSignals {
+function optionalTokens(
+  state: readonly GameEvent[],
+  config: ProfileConfig,
+): Set<string> {
+  const tokens = new Set<string>();
+  const optionalLevels = new Set(config.optionalLevelIds);
+  const optionalAreas = new Set(config.optionalAreaIds);
+  const optionalItems = new Set(config.optionalItemIds);
+
+  for (const event of state) {
+    if (event.type === GAME_TOPIC.levelCompleted) {
+      const level = (event as LevelCompletedEvent).data.level;
+      if (optionalLevels.has(level)) tokens.add(`level:${level}`);
+    } else if (event.type === GAME_TOPIC.areaEntered) {
+      const area = (event as Extract<GameEvent, { type: typeof GAME_TOPIC.areaEntered }>).data.area;
+      if (optionalAreas.has(area)) tokens.add(`area:${area}`);
+    } else if (event.type === GAME_TOPIC.itemAcquired) {
+      const item = (event as ItemAcquiredEvent).data.item;
+      if (optionalItems.has(item)) tokens.add(`item:${item}`);
+    }
+  }
+  return tokens;
+}
+
+export function collectSignals(
+  state: readonly GameEvent[],
+  config: ProfileConfig = SMW_PROFILE_CONFIG,
+): ProfilerSignals {
   const completions = state.filter(
     (e): e is LevelCompletedEvent => e.type === GAME_TOPIC.levelCompleted,
   );
   const durations = completions.map((e) => e.data.durationMs);
-  const secrets = completions.filter((e) => e.data.exit !== "normal").length;
-  const collects = state.filter(
-    (e): e is InventoryOpenedEvent =>
-      e.type === GAME_TOPIC.inventoryOpened && e.data.reason === "collect",
-  ).length;
+  const nonNormalExits = config.nonNormalExitsAsDeviation
+    ? completions.filter((e) => e.data.exit !== "normal").length
+    : 0;
+
+  let collects = 0;
+  if (config.collectFromInventoryOpened) {
+    collects += state.filter(
+      (e): e is InventoryOpenedEvent =>
+        e.type === GAME_TOPIC.inventoryOpened && e.data.reason === "collect",
+    ).length;
+  }
+  if (config.collectFromItemAcquired) {
+    collects += state.filter(
+      (e): e is ItemAcquiredEvent => e.type === GAME_TOPIC.itemAcquired,
+    ).length;
+  }
+
+  const optionalCount = optionalTokens(state, config).size;
   return {
-    medianFast: durations.length > 0 && medianOf(durations) < SPEED_MEDIAN_MS,
-    noSecrets: secrets === 0,
-    plentySecrets: secrets >= COMPLETION_SECRETS,
-    plentyCollects: collects >= COMPLETION_COLLECTS,
+    medianFast:
+      durations.length > 0 &&
+      medianOf(durations) < config.speedMedianMs,
+    noSecrets: nonNormalExits === 0,
+    plentySecrets:
+      config.completionSecrets > 0 &&
+      nonNormalExits >= config.completionSecrets,
+    plentyCollects: collects >= config.completionCollects,
+    collects,
+    nonNormalExits,
+    optionalCount,
+    noOptional: optionalCount === 0,
+    plentyOptional:
+      config.completionOptional > 0 &&
+      optionalCount >= config.completionOptional,
   };
 }
 
 export function inferProfile(
   state: readonly GameEvent[],
+  config: ProfileConfig = SMW_PROFILE_CONFIG,
 ): ProfileResult | undefined {
-  if (state.length < BOOTSTRAP_EVENTS) return undefined;
-  const { medianFast, noSecrets, plentySecrets, plentyCollects } =
-    collectSignals(state);
+  if (state.length < config.bootstrapEvents) return undefined;
+  const signals = collectSignals(state, config);
 
-  if (medianFast && noSecrets) {
+  if (signals.medianFast && signals.noSecrets && signals.noOptional) {
     return {
       profile: "speedrunner",
       confidence: 1,
-      signals: ["mediana-rapida", "sem-segredos"],
+      signals: [...config.signals.speedrunner],
     };
   }
-  if (plentySecrets || plentyCollects) {
-    const confidence = plentySecrets && plentyCollects ? 1 : 0.5;
+  const completionSignals = [
+    signals.plentySecrets,
+    signals.plentyOptional,
+    signals.plentyCollects,
+  ].filter(Boolean).length;
+  if (completionSignals > 0) {
     return {
       profile: "completionist",
-      confidence,
-      signals: ["segredos", "coletas"],
+      confidence: completionSignals >= 2 ? 1 : 0.5,
+      signals: [...config.signals.completionist],
     };
   }
   return {
     profile: "casual",
     confidence: 1,
-    signals: ["sem-segredos", "sem-pressa"],
+    signals: [...config.signals.casual],
   };
 }

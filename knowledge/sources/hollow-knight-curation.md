@@ -23,9 +23,10 @@
 
 - **Forgotten Crossroads**: primeira área após Dirtmouth; abriga o **False Knight** (arena central), que dropa o **City Crest**. O City Crest abre o portão de entrada de **City of Tears** a partir de Fungal Wastes.
 - **Greenpath**: acessível a partir de Forgotten Crossroads; o primeiro confronto com **Hornet** guarda a **Mothwing Cloak** (dash), que dá mobilidade para alcançar Fungal Wastes.
-- **Fungal Wastes / Mantis Village**: abriga o **Mantis Claw** (wall cling/jump) e os **Mantis Lords**; a Mothwing Cloak ajuda a atravessar a região. O caminho para City of Tears exige o City Crest e usa o Mantis Claw para escalar a área do portão.
+- **Fungal Wastes / Mantis Village**: abriga o **Mantis Claw** (wall cling/jump) e os **Mantis Lords**; a Mothwing Cloak ajuda a atravessar a região. O caminho para City of Tears usa o City Crest no portão.
 - **City of Tears / Soul Sanctum**: abriga o **Soul Master**, que concede **Desolate Dive** (investida descendente que quebra pisos frágeis).
 - **Crystal Peak**: tem duas entradas a partir do leste de Forgotten Crossroads — o portão de pedágio de 50 Geo, que **exige a Lumafly Lantern para ser operado**, e um piso quebrável aberto com **Desolate Dive**. A **Lumafly Lantern** é vendida por Sly em Dirtmouth por 1.800 Geo e ilumina passagens escuras. A arena do **Crystal Guardian** fica em Crystal Peak.
+- **Conteúdo opcional do recorte**: a **Ancestral Mound** (câmara opcional em Forgotten Crossroads associada ao Snail Shaman) e o **Lake of Unn** (área opcional de Greenpath) são desvios laterais do caminho principal.
 
 ## Bosses e recompensas
 

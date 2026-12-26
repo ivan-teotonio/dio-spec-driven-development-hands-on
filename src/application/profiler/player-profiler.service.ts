@@ -15,6 +15,7 @@ import {
   observe,
   type ProfileResult,
 } from "../../domain/profiler/infer-profile.js";
+import { profileConfigForGame } from "../../domain/profiler/profile-config.js";
 
 interface ProfileSnapshot {
   profile: PlayerProfile;
@@ -50,7 +51,8 @@ export class PlayerProfilerService {
 
   private onTelemetry(event: GameEvent): void {
     const game = resolveGame(event);
-    if (!this.games.has(game)) {
+    const config = profileConfigForGame(game);
+    if (!this.games.has(game) || config === undefined) {
       console.warn(`[player-profiler] jogo desconhecido "${game}" ignorado`);
       return;
     }
@@ -59,7 +61,7 @@ export class PlayerProfilerService {
     const next = observe(state, event);
     this.sessions.set(key, next);
 
-    const result: ProfileResult | undefined = inferProfile(next);
+    const result: ProfileResult | undefined = inferProfile(next, config);
     if (!result) return;
 
     const previous = this.inferred.get(key);
