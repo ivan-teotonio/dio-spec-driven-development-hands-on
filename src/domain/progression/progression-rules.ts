@@ -13,6 +13,7 @@ export interface PlayerWorldState {
   completedLevels: string[];
   secretExitsTaken: string[];
   bossesDefeated: string[];
+  itemsAcquired: string[];
   currentArea: string;
   bossEngaged?: { boss: string; level: string };
 }
@@ -29,6 +30,7 @@ export function emptyWorldState(
     completedLevels: [],
     secretExitsTaken: [],
     bossesDefeated: [],
+    itemsAcquired: [],
     currentArea: "yoshis-island",
   };
 }
@@ -52,6 +54,7 @@ export function observeWorld(
       exit?: string;
       boss?: string;
       reason?: string;
+      item?: string;
     };
   },
 ): PlayerWorldState {
@@ -76,6 +79,12 @@ export function observeWorld(
       level: event.data.level ?? "",
     };
   }
+  if (event.type === "game/telemetry/item_acquired" && event.data.item) {
+    const item = event.data.item;
+    next.itemsAcquired = state.itemsAcquired.includes(item)
+      ? state.itemsAcquired
+      : [...state.itemsAcquired, item];
+  }
   return next;
 }
 
@@ -83,17 +92,22 @@ export function observeWorld(
 export function nextGoalArea(
   index: KnowledgeIndex,
   state: PlayerWorldState,
-): { area: string; castle: KnowledgeLevel } | undefined {
+): { area: string; level: KnowledgeLevel } | undefined {
   const order = [...index.areas].sort((a, b) => a.order - b.order);
   for (const area of order) {
     if (area.id === "star-road") continue;
-    const castle = index.levels.find(
+    const bossLevel = index.levels.find(
       (level) =>
         level.area === area.id && level.boss && level.kind === "main",
     );
-    if (!castle) continue;
-    if (state.bossesDefeated.includes(castle.id)) continue;
-    return { area: area.id, castle };
+    if (!bossLevel) continue;
+    if (
+      state.bossesDefeated.includes(bossLevel.id) ||
+      state.completedLevels.includes(bossLevel.id)
+    ) {
+      continue;
+    }
+    return { area: area.id, level: bossLevel };
   }
   return undefined;
 }
@@ -110,33 +124,35 @@ export function progressionRecommendation(
     return normal !== undefined && normal.goesTo === levelId;
   });
   if (looped !== undefined) {
-    const secret = index.levels.find(
-      (level) => level.id === looped,
-    )?.exits.find((exit) => exit.kind === "secret");
-    if (secret !== undefined) {
+    const level = index.levels.find((l) => l.id === looped);
+    const secret = level?.exits.find((exit) => exit.kind === "secret");
+    if (level !== undefined && secret !== undefined) {
       return {
         source: "progression-advisor" as AdvisorSource,
         profile: state.profile,
         message: `A saída normal de ${looped} não progride — o caminho é a saída secreta, que leva a ${secret.goesTo}.`,
-        evidence: { wikiPage: `openwiki/super-mario-world/levels/${looped}.md` },
+        evidence: { wikiPage: level.wikiPage },
       };
     }
   }
 
-  // 2. O power-up: o boss engajado sem o power-up recomendado da área.
+  // 2. O item de preparo: o boss engajado sem o item recomendado do contexto.
   if (state.bossEngaged !== undefined) {
-    const castle = index.levels.find(
-      (level) => level.id === state.bossEngaged?.level,
+    const level = index.levels.find(
+      (l) => l.id === state.bossEngaged?.level,
     );
-    const powerUp = index.powerUps.find(
-      (p) => p.recommendedFor.includes("castelos") && castle !== undefined,
+    const item = index.items.find(
+      (candidate) =>
+        candidate.recommendedFor.includes("castelos") &&
+        !state.itemsAcquired.includes(candidate.id) &&
+        level !== undefined,
     );
-    if (powerUp !== undefined) {
+    if (item !== undefined) {
       return {
         source: "progression-advisor" as AdvisorSource,
         profile: state.profile,
-        message: `Boss em ${castle?.name ?? state.bossEngaged.level}: leve o ${powerUp.name} — ${powerUp.effect}.`,
-        evidence: { wikiPage: `openwiki/super-mario-world/power-ups/${powerUp.id}.md` },
+        message: `Boss em ${level?.name ?? state.bossEngaged.level}: leve o ${item.name} — ${item.effect}.`,
+        evidence: { wikiPage: item.wikiPage },
       };
     }
   }
@@ -144,12 +160,15 @@ export function progressionRecommendation(
   // 3. O próximo objetivo: a primeira área sem o boss derrotado.
   const goal = nextGoalArea(index, state);
   if (goal !== undefined) {
-    return {
-      source: "progression-advisor" as AdvisorSource,
-      profile: state.profile,
-      message: `Próximo objetivo: progredir na área ${goal.area} até o castelo ${goal.castle.name}.`,
-      evidence: { wikiPage: `openwiki/super-mario-world/areas/${goal.area}.md` },
-    };
+    const area = index.areas.find((candidate) => candidate.id === goal.area);
+    if (area !== undefined) {
+      return {
+        source: "progression-advisor" as AdvisorSource,
+        profile: state.profile,
+        message: `Próximo objetivo: progredir na área ${goal.area} até o castelo ${goal.level.name}.`,
+        evidence: { wikiPage: area.wikiPage },
+      };
+    }
   }
   return undefined;
 }

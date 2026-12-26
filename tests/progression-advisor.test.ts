@@ -41,14 +41,29 @@ function level(
     prerequisites: [],
     rewards: [],
     boss,
+    wikiPage: `openwiki/super-mario-world/levels/${id}.md`,
   };
 }
 
 const FIXTURE_INDEX: KnowledgeIndex = {
   game: "super-mario-world",
   areas: [
-    { id: "yoshis-island", name: "Yoshi's Island", order: 1, unlocks: ["donut-plains"] },
-    { id: "forest-of-illusion", name: "Forest of Illusion", order: 3, unlocks: ["chocolate-island"] },
+    {
+      id: "yoshis-island",
+      name: "Yoshi's Island",
+      order: 1,
+      unlocks: ["donut-plains"],
+      prerequisites: [],
+      wikiPage: "openwiki/super-mario-world/areas/yoshis-island.md",
+    },
+    {
+      id: "forest-of-illusion",
+      name: "Forest of Illusion",
+      order: 3,
+      unlocks: ["chocolate-island"],
+      prerequisites: [],
+      wikiPage: "openwiki/super-mario-world/areas/forest-of-illusion.md",
+    },
   ],
   levels: [
     level("yoshis-island-1", "yoshis-island", "main", false, [{ kind: "normal", goesTo: "yoshis-island-2" }]),
@@ -60,12 +75,31 @@ const FIXTURE_INDEX: KnowledgeIndex = {
     level("wendys-castle", "forest-of-illusion", "main", true, [{ kind: "normal", goesTo: "chocolate-island-1" }]),
   ],
   switchPalaces: [],
-  powerUps: [
-    { id: "cape-feather", name: "Cape Feather", effect: "voo planado", recommendedFor: ["castelos"] },
+  items: [
+    {
+      id: "cape-feather",
+      name: "Cape Feather",
+      effect: "voo planado",
+      unlocks: [],
+      recommendedFor: ["castelos"],
+      wikiPage: "openwiki/super-mario-world/power-ups/cape-feather.md",
+    },
   ],
   bosses: [
-    { id: "iggy", name: "Iggy", castle: "iggys-castle", defeatedUnlocks: ["donut-plains"] },
-    { id: "wendy", name: "Wendy", castle: "wendys-castle", defeatedUnlocks: ["chocolate-island-1"] },
+    {
+      id: "iggy",
+      name: "Iggy",
+      level: "iggys-castle",
+      defeatedUnlocks: ["donut-plains"],
+      wikiPage: "openwiki/super-mario-world/bosses/iggy.md",
+    },
+    {
+      id: "wendy",
+      name: "Wendy",
+      level: "wendys-castle",
+      defeatedUnlocks: ["chocolate-island-1"],
+      wikiPage: "openwiki/super-mario-world/bosses/wendy.md",
+    },
   ],
 };
 

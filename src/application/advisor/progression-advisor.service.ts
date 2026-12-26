@@ -38,6 +38,7 @@ export class ProgressionAdvisorService {
     this.bus.subscribe(GAME_TOPIC.levelCompleted, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.inventoryOpened, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.bossEngaged, (e) => this.onTelemetry(e));
+    this.bus.subscribe(GAME_TOPIC.itemAcquired, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.profileChanged, (e) => this.onProfile(e));
   }
 
@@ -62,6 +63,7 @@ export class ProgressionAdvisorService {
       exit?: string;
       boss?: string;
       reason?: string;
+      item?: string;
     };
   }): void {
     const game = resolveGame(event);

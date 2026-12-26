@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   type KnowledgeArea,
   type KnowledgeBoss,
   type KnowledgeIndex,
+  type KnowledgeItem,
   type KnowledgeLevel,
-  type KnowledgePowerUp,
   type KnowledgeSwitchPalace,
 } from "../../domain/knowledge/knowledge-index.js";
 
@@ -21,6 +21,7 @@ const ENTITY_DIRS = [
   "areas",
   "levels",
   "power-ups",
+  "items",
   "bosses",
   "switch-palaces",
 ] as const;
@@ -30,6 +31,7 @@ const REQUIRED_FIELDS: Record<string, readonly string[]> = {
   level: ["id", "name", "area", "kind", "exits", "prerequisites", "rewards", "boss"],
   "switch-palace": ["id", "name", "unlocks"],
   "power-up": ["id", "name", "effect", "recommendedFor"],
+  item: ["id", "name", "effect"],
   boss: ["id", "name", "castle", "defeatedUnlocks"],
 };
 
@@ -37,6 +39,7 @@ const TYPE_BY_DIR: Record<string, string> = {
   areas: "area",
   levels: "level",
   "power-ups": "power-up",
+  items: "item",
   bosses: "boss",
   "switch-palaces": "switch-palace",
 };
@@ -99,16 +102,27 @@ function requireFields(
   }
 }
 
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
+interface EntityPage {
+  type: string;
+  data: Record<string, unknown>;
+  wikiPage: string;
+}
+
+function wikiPath(...parts: string[]): string {
+  return parts.join("/").split(sep).join("/").replace(/\/+/g, "/");
+}
+
 export function loadKnowledge(gameSlug: string, root = "openwiki"): KnowledgeIndex {
   const gameDir = join(root, gameSlug);
   if (!existsSync(gameDir)) {
     throw new KnowledgeLoaderError(`${gameDir}: base de conhecimento do jogo ausente`);
   }
 
-  const pages: {
-    type: string;
-    data: Record<string, unknown>;
-  }[] = [];
+  const pages: EntityPage[] = [];
 
   for (const dir of ENTITY_DIRS) {
     const dirPath = join(gameDir, dir);
@@ -133,19 +147,79 @@ export function loadKnowledge(gameSlug: string, root = "openwiki"): KnowledgeInd
         );
       }
       requireFields(data, REQUIRED_FIELDS[expectedType] ?? [], path);
-      pages.push({ type: expectedType, data: normalizeObject(data) });
+      pages.push({
+        type: expectedType,
+        data: normalizeObject(data),
+        wikiPage: wikiPath(root, gameSlug, dir, file),
+      });
     }
   }
 
-  const byType = (type: string) =>
-    pages.filter((p) => p.type === type).map((p) => p.data);
+  const entries = (type: string) => pages.filter((p) => p.type === type);
+
+  const areas: KnowledgeArea[] = entries("area").map(({ data, wikiPage }) => ({
+    id: String(data.id),
+    name: String(data.name),
+    order: Number(data.order),
+    unlocks: asStringArray(data.unlocks),
+    prerequisites: asStringArray(data.prerequisites),
+    wikiPage,
+  }));
+
+  const levels: KnowledgeLevel[] = entries("level").map(({ data, wikiPage }) => ({
+    id: String(data.id),
+    name: String(data.name),
+    area: String(data.area),
+    kind: data.kind === "side" ? "side" : "main",
+    exits: Array.isArray(data.exits)
+      ? (data.exits as Array<Record<string, unknown>>).map((exit) => ({
+          kind: exit.kind as KnowledgeLevel["exits"][number]["kind"],
+          goesTo: String(exit.goesTo),
+          ...(exit.requirement !== undefined
+            ? { requirement: String(exit.requirement) }
+            : {}),
+        }))
+      : [],
+    prerequisites: asStringArray(data.prerequisites),
+    rewards: asStringArray(data.rewards),
+    boss: Boolean(data.boss),
+    wikiPage,
+  }));
+
+  const switchPalaces: KnowledgeSwitchPalace[] = entries("switch-palace").map(
+    ({ data }) => ({
+      id: String(data.id),
+      name: String(data.name),
+      unlocks: asStringArray(data.unlocks),
+    }),
+  );
+
+  const items: KnowledgeItem[] = [
+    ...entries("power-up"),
+    ...entries("item"),
+  ].map(({ data, wikiPage }) => ({
+    id: String(data.id),
+    name: String(data.name),
+    effect: String(data.effect ?? ""),
+    unlocks: asStringArray(data.unlocks),
+    recommendedFor: asStringArray(data.recommendedFor),
+    wikiPage,
+  }));
+
+  const bosses: KnowledgeBoss[] = entries("boss").map(({ data, wikiPage }) => ({
+    id: String(data.id),
+    name: String(data.name),
+    level: String(data.level ?? data.castle),
+    defeatedUnlocks: asStringArray(data.defeatedUnlocks),
+    wikiPage,
+  }));
 
   return {
     game: gameSlug,
-    areas: byType("area") as unknown as KnowledgeArea[],
-    levels: byType("level") as unknown as KnowledgeLevel[],
-    switchPalaces: byType("switch-palace") as unknown as KnowledgeSwitchPalace[],
-    powerUps: byType("power-up") as unknown as KnowledgePowerUp[],
-    bosses: byType("boss") as unknown as KnowledgeBoss[],
+    areas,
+    levels,
+    switchPalaces,
+    items,
+    bosses,
   };
 }

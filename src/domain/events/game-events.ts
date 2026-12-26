@@ -7,6 +7,7 @@ export const GAME_TOPIC = {
   levelCompleted: "game/telemetry/level_completed",
   inventoryOpened: "game/telemetry/inventory_opened",
   bossEngaged: "game/telemetry/boss_engaged",
+  itemAcquired: "game/telemetry/item_acquired",
   profileChanged: "game/profile_changed",
   recommendations: "game/recommendations",
 } as const;
@@ -22,13 +23,7 @@ export function resolveGame(event: { game?: string }): string {
     : DEFAULT_GAME;
 }
 
-export type AreaId =
-  | "yoshis-island"
-  | "donut-plains"
-  | "forest-of-illusion"
-  | "chocolate-island"
-  | "valley-of-bowser"
-  | "star-road";
+export type AreaId = string;
 
 export type ExitKind = "normal" | "secret" | "keyhole";
 
@@ -55,6 +50,10 @@ export interface InventoryOpenedData {
 export interface BossEngagedData {
   boss: string;
   level: string;
+}
+
+export interface ItemAcquiredData {
+  item: string;
 }
 
 export interface ProfileChangedData {
@@ -89,11 +88,13 @@ export type EventPayload<T extends GameTopic> = T extends typeof GAME_TOPIC.area
         ? InventoryOpenedData
         : T extends typeof GAME_TOPIC.bossEngaged
           ? BossEngagedData
-          : T extends typeof GAME_TOPIC.profileChanged
-            ? ProfileChangedData
-            : T extends typeof GAME_TOPIC.recommendations
-              ? RecommendationData
-              : never;
+          : T extends typeof GAME_TOPIC.itemAcquired
+            ? ItemAcquiredData
+            : T extends typeof GAME_TOPIC.profileChanged
+              ? ProfileChangedData
+              : T extends typeof GAME_TOPIC.recommendations
+                ? RecommendationData
+                : never;
 
 export type GameEvent<T extends GameTopic = GameTopic> = T extends GameTopic
   ? {
