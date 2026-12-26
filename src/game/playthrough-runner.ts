@@ -1,5 +1,6 @@
 import { type EventBusService } from "../application/event-bus/event-bus.service.js";
 import {
+  DEFAULT_GAME,
   GAME_TOPIC,
   type GameEvent,
   type GameTopic,
@@ -11,6 +12,7 @@ export interface TimedEvent {
 }
 
 export interface Fita {
+  game: string;
   sessionId: string;
   timed: TimedEvent[];
 }
@@ -26,15 +28,21 @@ function isTelemetryTopic(topic: unknown): topic is GameTopic {
 
 /**
  * Valida a fita JSON e monta os eventos tipados — a fronteira entre o dado
- * (a fita gravada da sessão) e o sistema.
+ * (a fita gravada da sessão) e o sistema. O `game` do topo é obrigatório
+ * para fitas novas; ausente equivale a `super-mario-world`.
  */
 export function parseFita(json: string): Fita {
   const raw = JSON.parse(json) as {
+    game?: unknown;
     sessionId?: unknown;
     entries?: unknown;
   };
   if (typeof raw.sessionId !== "string" || raw.sessionId.length === 0) {
     throw new Error("fita: sessionId ausente");
+  }
+  const game = raw.game === undefined ? DEFAULT_GAME : raw.game;
+  if (typeof game !== "string" || game.length === 0) {
+    throw new Error("fita: game deve ser um slug não vazio");
   }
   if (!Array.isArray(raw.entries)) {
     throw new Error("fita: entries deve ser uma lista");
@@ -48,6 +56,7 @@ export function parseFita(json: string): Fita {
     return {
       event: {
         type: topic,
+        game,
         sessionId: raw.sessionId as string,
         ts: 0,
         data: (record.data ?? {}) as Record<string, unknown>,
@@ -57,7 +66,7 @@ export function parseFita(json: string): Fita {
         : 0,
     };
   });
-  return { sessionId: raw.sessionId as string, timed };
+  return { game, sessionId: raw.sessionId as string, timed };
 }
 
 const sleep = (ms: number): Promise<void> =>
@@ -65,10 +74,10 @@ const sleep = (ms: number): Promise<void> =>
 
 /**
  * Publica os eventos da fita no barramento, respeitando o pacing
- * (`delayMs` ÷ speed entre eventos). O `ts` de cada evento é o tempo
- * acumulado da sessão — determinístico nos testes com `--speed 0`.
- * Cada publicação é drenada antes da próxima: o ack MQTT e a entrega aos
- * consumidores preservam a ordem observável da fita.
+ * (`delayMs ÷ speed` entre eventos) e injetando o `game` da fita em todo
+ * evento. O `ts` de cada evento é o tempo acumulado da sessão — determinístico
+ * nos testes com `speed 0`. Cada publicação é drenada antes da próxima: o ack
+ * MQTT e a entrega aos consumidores preservam a ordem observável da fita.
  */
 export async function runPlaythrough(
   fita: Fita,
@@ -82,14 +91,16 @@ export async function runPlaythrough(
     elapsed += delayMs;
     const wait = speed > 0 ? delayMs / speed : 0;
     if (wait > 0) await sleep(wait);
-    bus.publish({
+    const publishedEvent = {
       type: event.type,
+      game: fita.game,
       sessionId: fita.sessionId,
       ts: elapsed,
       data: event.data,
-    } as unknown as GameEvent);
+    } as unknown as GameEvent;
+    bus.publish(publishedEvent);
     await bus.drain();
-    published.push({ ...event, ts: elapsed });
+    published.push(publishedEvent);
   }
   return published;
 }
