@@ -63,7 +63,7 @@ Princípios:
 
 - Lê uma fita JSON (`src/game/fitas/<game-slug>/<perfil>.json`) com `"game"` no topo, `sessionId`, e entradas com `delayMs`, `topic` e `data`; publica cada entrada no `EventBus` com o `game` da fita e o `ts` acumulado da sessão, respeitando `delayMs ÷ speed`. Cada publicação é drenada antes da próxima para preservar a ordem observável.
 - Representa o "jogo rodando" — no mundo real, seria o componente que captura a telemetria da tela de jogo (fora de escopo).
-- Fitas oficiais de **Super Mario World**: `casual.json`, `completionist.json`, `speedrunner.json` (movidas com conteúdo inalterado); **Hollow Knight**: fita de demo `casual.json` (`src/game/fitas/hollow-knight/`). O comando `npm run demo -- jogo=<slug> fita=<perfil> speed=<n>` tem default `jogo=super-mario-world`, preservando `npm run demo -- fita=casual` (§6).
+- Fitas oficiais de **Super Mario World**: `casual.json`, `completionist.json`, `speedrunner.json` (movidas com conteúdo inalterado); **Hollow Knight**: `casual.json`, `completionist.json`, `speedrunner.json` (`src/game/fitas/hollow-knight/`), cobrindo gating, preparo para boss e próximo objetivo. O comando `npm run demo -- jogo=<slug> fita=<perfil> speed=<n>` tem default `jogo=super-mario-world`, preservando `npm run demo -- fita=casual` (§6).
 
 ### 2.2 `event-bus` (a seam do sistema)
 
@@ -105,7 +105,7 @@ Princípios:
 
 ### 2.6 `knowledge-loader` + `openwiki/` (a camada de conhecimento)
 
-- **`openwiki/`**: a base de conhecimento dos **jogos**, no formato **OKF v0.2** (markdown com frontmatter estruturado + evidências), commitada no repo e **organizada por título do jogo** (`openwiki/<game-slug>/` — ex.: `super-mario-world/`, `hollow-knight/`). Jogo novo = pasta nova com `schema.md`, páginas de entidade e fontes. Gerada/curada a partir de detonados (autoria com OpenCode + OpenWiki — offline, pré-gravação). **A wiki contém apenas conhecimento de jogo** — a documentação do projeto vive nos docs da raiz (`SCOPE.md`, `ARCHITECTURE.md`, `AGENTS.md`).
+- **`openwiki/`**: a base de conhecimento dos **jogos**, no formato **OKF v0.2** (markdown com frontmatter estruturado + evidências), commitada no repo e **organizada por título do jogo** (`openwiki/<game-slug>/` — ex.: `super-mario-world/`, `hollow-knight/`). Jogo novo = pasta nova com `schema.md`, páginas de entidade e fontes. A wiki tem 61 páginas de entidade em 2 jogos (39 de `super-mario-world` e 22 de `hollow-knight`). Gerada/curada a partir de detonados (autoria com OpenCode + OpenWiki — offline, pré-gravação). **A wiki contém apenas conhecimento de jogo** — a documentação do projeto vive nos docs da raiz (`SCOPE.md`, `ARCHITECTURE.md`, `AGENTS.md`).
 - Exemplo de página de nível:
 
 ```markdown
@@ -161,8 +161,8 @@ Atrás do bloco "!" há uma keyhole escondida...
 - **Telemetria canônica compartilhada**: os 5 tópicos atuais (`area_entered`, `level_started`, `level_completed`, `inventory_opened`, `boss_engaged`) + `game/telemetry/item_acquired` (`{ item }`). O que cada um significa no jogo (área, level/nó de progressão, saída, item, boss) é declarado no `schema.md` do jogo; **nunca** existe tópico prefixado por jogo.
 - **`GameDefinition` + `ProfileConfig`**: cada jogo fornece ao motor o índice, os thresholds/sinais de perfil, a configuração de progressão (área inicial, áreas ignoradas, contexto de `recommended-for`, handlers de gating) e a estratégia de evidência. O pipeline determinístico é único (gating > preparo > próximo objetivo, dedupe, no máximo 1 por gatilho) e não contém `if (game === ...)`; os hardcodes de SMW saíram do motor para a definição de SMW, preservando o comportamento observável.
 - **Wiki multi-jogo**: base única em `openwiki/<game-slug>/` (OKF v0.2), um jogo por pasta com `schema.md` e mapper para o índice canônico; `check:wiki` valida todos os jogos descobertos. O frontmatter de SMW no disco e seus caminhos de evidência (`power-ups/`, `castle`) permanecem inalterados; o HK usa `areas/`, `levels/`, `items/`, `bosses/` e `area.prerequisites` para gates.
-- **Recorte inicial do Hollow Knight**: 5 áreas (`forgotten-crossroads`, `greenpath`, `fungal-wastes`, `city-of-tears`, `crystal-peak`), 5 bosses (False Knight, Hornet, Mantis Lords, Soul Master, Crystal Guardian) e 5 itens (Mothwing Cloak, Mantis Claw, Lumafly Lantern, Desolate Dive, City Crest), com fontes e provenance; gate da demo: entrar em `crystal-peak` sem `lumafly-lantern` → recomendação do item. A wiki do HK é um recorte curado, não o jogo inteiro.
-- **Fitas e demo**: fitas em `src/game/fitas/<game-slug>/<perfil>.json` com `"game"` no topo; o runner injeta o `game` em todo evento publicado. `npm run demo -- jogo=<slug> fita=<perfil> speed=<n>` tem default `jogo=super-mario-world`; as fitas de SMW foram movidas sem alterar conteúdo e o HK tem sua fita de demo (`casual`). O console mostra o jogo no cabeçalho (§2.7).
+- **Recorte inicial do Hollow Knight**: 5 áreas (`forgotten-crossroads`, `greenpath`, `fungal-wastes`, `city-of-tears`, `crystal-peak`), 7 levels (5 arenas e 2 laterais opcionais), 5 bosses (False Knight, Hornet, Mantis Lords, Soul Master, Crystal Guardian) e 5 itens (Mothwing Cloak, Mantis Claw, Lumafly Lantern, Desolate Dive, City Crest), com fontes e provenance; gate da demo: entrar em `crystal-peak` sem `lumafly-lantern` → recomendação do item. A wiki do HK é um recorte curado, não o jogo inteiro.
+- **Fitas e demo**: fitas em `src/game/fitas/<game-slug>/<perfil>.json` com `"game"` no topo; o runner injeta o `game` em todo evento publicado. `npm run demo -- jogo=<slug> fita=<perfil> speed=<n>` tem default `jogo=super-mario-world`; as fitas de SMW foram movidas sem alterar conteúdo e o HK tem as 3 fitas (`casual`, `completionist`, `speedrunner`). O console mostra o jogo no cabeçalho (§2.7).
 - **`WorldAdvisor`**: lê `game` do `profile_changed`, usa o escopo/prefixo `openwiki/<game>/`, rejeita `wikiPage` fora desse prefixo, inclui o jogo no prompt, deduplica por `(game, sessionId, perfil)` e publica a recomendação com o `game` do evento.
 
 ## 3. Estrutura de pastas (NestJS com camadas DDD)
@@ -201,7 +201,7 @@ dio-spec-driven-development-hands-on/
     ├── game/                        # playthrough-runner + fitas/<game-slug>/*.json
     │   └── fitas/super-mario-world/ · fitas/hollow-knight/
     └── presentation/                # console-ui
-├── scripts/check-wiki.mjs           # validador do schema da wiki por jogo (CI)
+├── scripts/check-wiki.ts           # validador do schema da wiki por jogo (CI)
 └── tests/                           # suíte (vitest) + helpers/ (double do EventBus)
 ```
 
@@ -269,7 +269,8 @@ Power-ups como "equipamento": **Cape Feather** (voo — ideal para castelos), **
 O segundo jogo é **Hollow Knight**, na mesma interface e no mesmo motor determinístico. A wiki em `openwiki/hollow-knight/` é um **recorte curado** (não o jogo inteiro), com `schema.md`, `world-map.md` e páginas com `sources`:
 
 - **Áreas**: `forgotten-crossroads`, `greenpath`, `fungal-wastes`, `city-of-tears`, `crystal-peak` (`area.prerequisites` para gates; `crystal-peak` exige `lumafly-lantern`).
-- **Bosses**: `false-knight`, `hornet`, `mantis-lords`, `soul-master`, `crystal-guardian` (associados a levels `main`; `side` para conteúdo opcional).
+- **Níveis**: 7 níveis — 5 arenas principais (`false-knight-arena`, `hornet-arena`, `mantis-lords-arena`, `soul-master-arena`, `crystal-guardian-arena`) e 2 laterais opcionais (`ancestral-mound`, `lake-of-unn`).
+- **Bosses**: `false-knight`, `hornet`, `mantis-lords`, `soul-master`, `crystal-guardian` (associados a levels `main`).
 - **Itens**: `mothwing-cloak`, `mantis-claw`, `lumafly-lantern`, `desolate-dive`, `city-crest` (habilidades, chaves e itens de gate, com `effect`, `unlocks` e `recommended-for` opcional).
 - **Gate da demo**: entrar em `crystal-peak` sem `lumafly-lantern` adquirido → recomendação de gating apontando o item e sua página.
 - **Fontes**: registradas em `knowledge/sources/` e citadas nas páginas; prosa em pt-BR e ids em inglês kebab-case.
@@ -281,9 +282,11 @@ O segundo jogo é **Hollow Knight**, na mesma interface e no mesmo motor determi
 | **super-mario-world/casual.json** | Caminho principal, sem segredos, inventário consultado com frequência, pausas longas | Perfil `casual`; ao entrar na Forest of Illusion, **loop**: ProgressionAdvisor detecta o gating e aponta a saída secreta; a leitura rica da wiki complementa (keyhole + power-up) |
 | **super-mario-world/completionist.json** | Secret exits, Switch Palaces, Dragon Coins, inventário constante, revisita áreas | Perfil `completionist`; dicas do que falta coletar por área; caminho para a Star Road |
 | **super-mario-world/speedrunner.json** | Deltas curtos, direto aos castelos (Iggy → Ludwig → Roy → Wendy → Larry), zero desvios | Perfil `speedrunner`; ProgressionAdvisor dá o próximo objetivo; a leitura rica da wiki complementa a rota |
-| **hollow-knight/casual.json** | Recorte curado: `area_entered`, níveis/arenas, `item_acquired` e `boss_engaged`, terminando em `crystal-peak` sem `lumafly-lantern` | Perfil `casual`; próximo objetivo, preparo para boss e, no gate, recomendação de `lumafly-lantern` com evidência `openwiki/hollow-knight/items/lumafly-lantern.md` |
+| **hollow-knight/casual.json** | Áreas (`forgotten-crossroads`, `greenpath`, `fungal-wastes`, `city-of-tears`, `crystal-peak`), arenas de boss e itens de acesso (`city-crest`, `mothwing-cloak`); termina em `crystal-peak` sem `lumafly-lantern` | Perfil `casual`; próximo objetivo, preparo para boss e, no gate, recomendação de `lumafly-lantern` com evidência `openwiki/hollow-knight/items/lumafly-lantern.md` |
+| **hollow-knight/completionist.json** | Adiciona os laterais `ancestral-mound` e `lake-of-unn` e os opcionais `mantis-claw` e `desolate-dive`; três `inventory_opened` com `reason: collect` | Perfil `completionist`; conteúdo opcional e recomendações de completude com evidência nas páginas dos itens/laterais |
+| **hollow-knight/speedrunner.json** | Mesmas áreas/arenas/itens, mas com deltas curtos e zero opcionais | Perfil `speedrunner`; rota acelerada com próximo objetivo |
 
-`npm run demo -- fita=casual` (default `jogo=super-mario-world`) sobe o EMQX, espera o MQTTX confirmar a subscrição, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX. Para o Hollow Knight: `npm run demo -- jogo=hollow-knight fita=casual speed=0.1` (ou `speed=2`). A fita padrão é `casual`; `speed=<n>` acelera os delays. Para ver as duas origens na mesma fita, inicie o `world-advisor` antes da demo (instruções em [`agents/world-advisor/README.md`](./agents/world-advisor/README.md)): o observador `mqttx sub -t 'game/#'` mostra `progression-advisor` e `world-advisor` publicando em `game/recommendations`.
+`npm run demo -- fita=casual` (default `jogo=super-mario-world`) sobe o EMQX, espera o MQTTX confirmar a subscrição, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX. Para o Hollow Knight: `npm run demo -- jogo=hollow-knight fita=casual speed=0.1` (ou `speed=2`). A fita padrão é `casual`; `speed=<n>` acelera os delays. Para ver as origens do advisor e do WorldAdvisor na mesma demo, inicie o `world-advisor` antes da demo (instruções em [`agents/world-advisor/README.md`](./agents/world-advisor/README.md)): o observador `mqttx sub -t 'game/#'` mostra `progression-advisor` e `world-advisor` publicando em `game/recommendations`.
 
 ## 7. Testes
 

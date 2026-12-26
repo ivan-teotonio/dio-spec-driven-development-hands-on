@@ -15,7 +15,7 @@ Cada jogo tem uma pasta com o slug do título (`openwiki/<game-slug>/`), contend
 ## Estado atual
 
 - `super-mario-world/` — em construção (ingestão do detonado PC do Paulo + validação canônica via Super Mario Wiki).
-- `hollow-knight/` — recorte curado (5 áreas, 5 bosses, 5 itens) com curadoria registrada em `knowledge/sources/hollow-knight-curation.md`.
+- `hollow-knight/` — recorte curado (5 áreas, 7 levels — 5 arenas e 2 laterais opcionais, 5 bosses, 5 itens) com curadoria registrada em `knowledge/sources/hollow-knight-curation.md`.
 
 ## Regras de conteúdo (obrigatórias)
 
