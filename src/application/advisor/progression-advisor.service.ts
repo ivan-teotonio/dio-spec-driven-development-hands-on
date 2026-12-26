@@ -18,11 +18,12 @@ import {
   GAME_REGISTRY,
   GameRegistry,
 } from "../../domain/knowledge/game-registry.js";
+import { type GameDefinition } from "../../domain/knowledge/game-definition.js";
 
 /**
- * Assina a telemetria e o perfil, resolve o jogo no `GameRegistry`
- * (in-memory, carregado no boot) e publica `game/recommendations` — no
- * máximo 1 recomendação por gatilho, prioridade gating > power-up > objetivo.
+ * Assina a telemetria e o perfil, resolve a `GameDefinition` no `GameRegistry`
+ * (carregado no boot) e publica `game/recommendations` — no máximo 1
+ * recomendação por gatilho, prioridade gating > preparo > objetivo.
  * Evento de jogo desconhecido é ignorado com log (falha fechada).
  */
 @Injectable()
@@ -43,11 +44,19 @@ export class ProgressionAdvisorService {
     this.bus.subscribe(GAME_TOPIC.profileChanged, (e) => this.onProfile(e));
   }
 
-  private stateOf(game: string, sessionId: string): PlayerWorldState {
-    const key = `${game}:${sessionId}`;
+  private stateOf(
+    definition: GameDefinition,
+    sessionId: string,
+  ): PlayerWorldState {
+    const key = `${definition.game}:${sessionId}`;
     let state = this.states.get(key);
     if (state === undefined) {
-      state = emptyWorldState(sessionId, "casual", game);
+      state = emptyWorldState(
+        sessionId,
+        "casual",
+        definition.game,
+        definition.progression.initialArea,
+      );
       this.states.set(key, state);
     }
     return state;
@@ -68,12 +77,12 @@ export class ProgressionAdvisorService {
     };
   }): void {
     const game = resolveGame(event);
-    const index = this.games.get(game);
-    if (index === undefined) {
+    const definition = this.games.definition(game);
+    if (definition === undefined) {
       console.warn(`[progression-advisor] jogo desconhecido "${game}" ignorado`);
       return;
     }
-    const state = this.stateOf(game, event.sessionId);
+    const state = this.stateOf(definition, event.sessionId);
     const next = observeWorld(state, {
       type: event.type,
       ts: event.ts,
@@ -82,7 +91,7 @@ export class ProgressionAdvisorService {
     this.states.set(`${game}:${event.sessionId}`, next);
     this.publishIfNew(
       next,
-      progressionRecommendation(index, next),
+      progressionRecommendation(definition, next),
       event.ts,
     );
   }
@@ -94,17 +103,17 @@ export class ProgressionAdvisorService {
     data: { profile: PlayerProfile };
   }): void {
     const game = resolveGame(event);
-    const index = this.games.get(game);
-    if (index === undefined) {
+    const definition = this.games.definition(game);
+    if (definition === undefined) {
       console.warn(`[progression-advisor] jogo desconhecido "${game}" ignorado`);
       return;
     }
-    const state = this.stateOf(game, event.sessionId);
+    const state = this.stateOf(definition, event.sessionId);
     const updated: PlayerWorldState = { ...state, profile: event.data.profile };
     this.states.set(`${game}:${event.sessionId}`, updated);
     this.publishIfNew(
       updated,
-      progressionRecommendation(index, updated),
+      progressionRecommendation(definition, updated),
       event.ts,
     );
   }
