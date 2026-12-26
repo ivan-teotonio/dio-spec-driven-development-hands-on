@@ -64,6 +64,7 @@ export function observeWorld(
       area?: string;
       level?: string;
       exit?: string;
+      durationMs?: number;
       boss?: string;
       reason?: string;
       item?: string;
@@ -83,6 +84,9 @@ export function observeWorld(
       next.secretExitsTaken = state.secretExitsTaken.includes(level)
         ? state.secretExitsTaken
         : [...state.secretExitsTaken, level];
+    }
+    if (state.bossEngaged?.level === level) {
+      delete next.bossEngaged;
     }
   }
   if (event.type === "game/telemetry/boss_engaged" && event.data.boss) {
