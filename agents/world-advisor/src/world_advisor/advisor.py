@@ -12,6 +12,7 @@ from .models import (
     GameEvent,
     RecommendationData,
     recommendation_event,
+    resolve_game,
 )
 
 PROFILE_CHANGED_TOPIC = "game/profile_changed"
@@ -31,7 +32,7 @@ class WorldAdvisor:
         self._model = model
         self._bus = bus
         self._max_pages = max_pages
-        self._seen: set[tuple[str, str]] = set()
+        self._seen: set[tuple[str, str, str]] = set()
         bus.subscribe(PROFILE_CHANGED_TOPIC, self.advise)
 
     @staticmethod
@@ -48,25 +49,40 @@ class WorldAdvisor:
         if event.type != PROFILE_CHANGED_TOPIC:
             return
 
+        game = resolve_game(event)
         profile = event.data["profile"]
-        key = (event.sessionId, profile)
+        key = (game, event.sessionId, profile)
         if key in self._seen:
             return
 
-        query = f"perfil {profile} super mario world"
-        pages = self._attempt(lambda: self._retriever.search(query))
+        prefix = f"openwiki/{game}/"
+        query = f"perfil {profile} {game}"
+        pages = self._attempt(lambda: self._retriever.search(query, game))
         if pages is None:
             return
 
+        allowed: list[str] = []
+        for page in pages:
+            if page.startswith(prefix) and page not in allowed:
+                allowed.append(page)
+            if len(allowed) >= self._max_pages:
+                break
+        if not allowed:
+            return
+
         contents: dict[str, str] = {}
-        for page in pages[: self._max_pages]:
+        for page in allowed:
             text = self._attempt(lambda p=page: self._retriever.read(p))
             if text is None:
                 return
             contents[page] = text
 
-        draft = self._attempt(lambda: self._model.generate(profile, contents))
-        if draft is None or draft.wikiPage not in contents:
+        draft = self._attempt(lambda: self._model.generate(profile, contents, game))
+        if (
+            draft is None
+            or not draft.wikiPage.startswith(prefix)
+            or draft.wikiPage not in contents
+        ):
             return
 
         self._seen.add(key)
