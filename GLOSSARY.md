@@ -61,4 +61,4 @@ Vocabulário canônico do domínio: um **núcleo game-agnostic** compartilhado p
 | **`recommended-for`** | Contexto (boss/level/área) em que um item é recomendado no preparo | `recommendedFor`, `GameDefinition` do HK | "melhor item genérico" |
 
 - O `schema.md` do HK declara os tipos `area`, `level`, `item`, `boss` (sem `switch-palace` e sem página `gate` separada: gates moram em `area.prerequisites`).
-- A wiki do HK é um **recorte curado** (5 áreas, 5 bosses, 5 itens) com prosa em pt-BR, ids em inglês kebab-case e `sources` obrigatórias; o gate da demo é `crystal-peak` sem `lumafly-lantern`.
+- A wiki do HK é um **recorte curado** (5 áreas, 7 levels — 5 arenas e 2 laterais opcionais, 5 bosses, 5 itens) com prosa em pt-BR, ids em inglês kebab-case e `sources` obrigatórias; o gate da demo é `crystal-peak` sem `lumafly-lantern`.

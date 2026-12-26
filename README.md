@@ -1,6 +1,6 @@
 # Game Copilot
 
-Assistente de gameplay: **telemetria de gameplay → barramento de eventos → motor de regras determinístico → recomendações no console**. Desenvolvido em estágios, um por ticket, cada um passando pelo ciclo das Skills do Matt Pocock (`@grill-with-docs` → `@to-spec` → `@to-tickets` → `@implement`/`@tdd`/`@code-review` → `@retro`).
+Assistente de gameplay: **telemetria de gameplay → barramento de eventos → motor de regras determinístico → recomendações no console**. Suporta **Super Mario World** e **Hollow Knight** na mesma interface, com um único motor determinístico.
 
 > Curso: [Spec-Driven Development (DIO)](https://github.com/thpoiani/dio-spec-driven-development) · Slides desta aula: [Spec-Driven Development: da spec ao produto](https://thpoiani.github.io/dio-spec-driven-development-hands-on/).
 
@@ -25,6 +25,17 @@ Uma fita específica, acelerada (o recomendado para ver o loop do casual na Fore
 ```bash
 npm run demo -- fita=casual speed=2
 ```
+
+Para rodar o Hollow Knight, selecione o jogo com `jogo=` (default `super-mario-world`):
+
+```bash
+npm run demo -- jogo=hollow-knight fita=casual speed=0.1
+```
+
+As fitas oficiais por jogo:
+
+- `super-mario-world`: `casual.json`, `completionist.json`, `speedrunner.json`
+- `hollow-knight`: `casual.json`, `completionist.json`, `speedrunner.json`
 
 O broker também pode ser controlado à parte:
 
@@ -53,6 +64,13 @@ npm run typecheck    # tsc --noEmit
 npm run check:wiki   # valida o schema da wiki OpenWiki
 ```
 
+Para o agente Python (`WorldAdvisor`):
+
+```bash
+cd agents/world-advisor
+uv run pytest -q
+```
+
 ### Wiki visual (grafo do conhecimento)
 
 A base de conhecimento (`openwiki/`) pode ser explorada como grafo interativo com leitor Markdown lado a lado:
@@ -69,19 +87,19 @@ openwiki visualize --port 4400 --no-open    # porta específica, sem abrir o bro
 openwiki visualize openwiki --export site/graph   # export estático (hospedável)
 ```
 
-## O que roda hoje (`v0.8`)
+## O que roda hoje (`v0.9`)
 
 | Componente | O que faz |
 |---|---|
 | **MqttEventBus** | contrato `EventBusService` sobre `@nestjs/microservices`: `ClientProxy.emit` com QoS 1, ponte `@EventPattern('game/#')`, `drain()` com ack antes de fechar |
 | **EMQX + MQTTX CLI** | broker local sem credenciais (`compose.yaml`) e observador aberto automaticamente pela demo |
-| **PlayerProfiler** | infere o perfil (`casual`, `completionist`, `speedrunner`) pela agregação dos eventos com timestamps |
-| **ProgressionAdvisor** | gating (o loop da Forest of Illusion), power-up por contexto, objetivo da área — com `source` e `evidence` da wiki |
-| **knowledge-loader** | wiki OpenWiki (OKF) → `KnowledgeIndex`, fail fast por arquivo/campo |
-| **WorldAdvisor** | agente Python separado: assina `game/profile_changed`, lê a prosa da wiki via MCP e publica dica em pt-BR com `evidence.wikiPage` real — [como rodar](./agents/world-advisor/README.md) |
-| **Console UI** | imprime perfis e recomendações com a origem e a evidência |
+| **PlayerProfiler** | infere o perfil (`casual`, `completionist`, `speedrunner`) pela agregação dos eventos com timestamps; o `ProfileConfig` é por jogo |
+| **ProgressionAdvisor** | regras determinísticas do motor único (gating > preparo para boss > próximo objetivo), com `source` e `evidence` da wiki |
+| **knowledge-loader + GameRegistry** | wiki multi-jogo (OKF) em `openwiki/<game-slug>/`, schema por jogo, índice canônico, fail fast |
+| **WorldAdvisor** | agente Python separado por jogo: assina `game/profile_changed`, lê o `game`, consulta a prosa no escopo/prefixo `openwiki/<game>/` e publica dica em pt-BR com `evidence.wikiPage` real — [como rodar](./agents/world-advisor/README.md) |
+| **Console UI** | imprime perfis e recomendações com a origem, o jogo e a evidência |
 
-O contrato de eventos (7 tópicos, payloads tipados) está em `src/domain/events/game-events.ts` e documentado no [ARCHITECTURE.md](./ARCHITECTURE.md).
+O contrato de eventos (8 tópicos, payloads tipados) está em `src/domain/events/game-events.ts` e documentado no [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Estrutura
 
@@ -104,6 +122,7 @@ O transporte in-memory (`@nestjs/event-emitter`) foi removido; os testes usam um
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Arquitetura, componentes, contratos (eventos, perfis), fitas de demo |
 | [GLOSSARY.md](./GLOSSARY.md) | Vocabulário canônico e lista de *Avoid* (naming) |
 | [ADR-0001](./docs/adr/0001-mqtt-emqx.md) | Decisão do transporte MQTT/EMQX |
+| [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md) | Decisão do WorldAdvisor (agente Python + MCP + OpenRouter) |
 | [slides/outline.md](./slides/outline.md) | Esqueleto da apresentação (skill dio-slides) |
 | [AGENTS.md](./AGENTS.md) | Guia para sessões de agente: estado, fluxo, decisões vinculantes |
 
@@ -111,4 +130,4 @@ O transporte in-memory (`@nestjs/event-emitter`) foi removido; os testes usam um
 
 - **Issues**: specs e tickets de cada estágio (issue-pai + sub-issues com dependências nativas) — labels `ready-for-agent` / `ready-for-human`.
 - **Pull Requests**: um PR por ticket, merged em ordem — os PRs merged são a evolução do projeto (as branches são removidas após o merge).
-- **Wiki**: `openwiki/` (OpenWiki, formato OKF) — a base de conhecimento do mundo do jogo (Super Mario World).
+- **Wiki**: `openwiki/` (OpenWiki, formato OKF) — a base de conhecimento dos jogos (Super Mario World e Hollow Knight).

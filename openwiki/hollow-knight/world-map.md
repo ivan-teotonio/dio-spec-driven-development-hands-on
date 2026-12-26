@@ -7,7 +7,7 @@ sources:
 
 # Hollow Knight — mundo curado e gating
 
-Recorte curado de Hollow Knight para o Game Copilot: 5 áreas, 5 bosses, 5 itens e os levels/arenas do caminho principal. Não é o jogo inteiro — DLC, charms, Dream Nail, múltiplos finais e áreas fora do recorte ficam para expansão futura.
+Recorte curado de Hollow Knight para o Game Copilot: 5 áreas, 7 levels (5 arenas e 2 laterais opcionais), 5 bosses e 5 itens. Não é o jogo inteiro — DLC, charms, Dream Nail, múltiplos finais e áreas fora do recorte ficam para expansão futura.
 
 ## Fontes
 
