@@ -3,12 +3,16 @@ export const KNOWLEDGE_INDEX = Symbol("KnowledgeIndex");
 
 // O índice em memória do mundo — o que o motor de regras consulta.
 // Imutável e consultado sem I/O: as regras de progressão são puras sobre ele.
+// Modelo canônico compartilhado por todos os jogos: areas, levels (nós de
+// progressão), items (habilidades/chaves/power-ups) e bosses.
 
 export interface KnowledgeArea {
   id: string;
   name: string;
   order: number;
   unlocks: string[];
+  prerequisites: string[];
+  wikiPage: string;
 }
 
 export type ExitKind = "normal" | "secret" | "keyhole";
@@ -28,6 +32,7 @@ export interface KnowledgeLevel {
   prerequisites: string[];
   rewards: string[];
   boss: boolean;
+  wikiPage: string;
 }
 
 export interface KnowledgeSwitchPalace {
@@ -36,18 +41,21 @@ export interface KnowledgeSwitchPalace {
   unlocks: string[];
 }
 
-export interface KnowledgePowerUp {
+export interface KnowledgeItem {
   id: string;
   name: string;
   effect: string;
+  unlocks: string[];
   recommendedFor: string[];
+  wikiPage: string;
 }
 
 export interface KnowledgeBoss {
   id: string;
   name: string;
-  castle: string;
+  level: string;
   defeatedUnlocks: string[];
+  wikiPage: string;
 }
 
 export interface KnowledgeIndex {
@@ -55,7 +63,7 @@ export interface KnowledgeIndex {
   areas: KnowledgeArea[];
   levels: KnowledgeLevel[];
   switchPalaces: KnowledgeSwitchPalace[];
-  powerUps: KnowledgePowerUp[];
+  items: KnowledgeItem[];
   bosses: KnowledgeBoss[];
 }
 

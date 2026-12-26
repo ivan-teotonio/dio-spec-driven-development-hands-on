@@ -62,6 +62,9 @@ describe("loadKnowledge (fixtures)", () => {
     const nivel = levelById(index, "forest-of-illusion-4");
     expect(nivel?.area).toBe("forest-of-illusion");
     expect(levelsByArea(index, "forest-of-illusion")).toHaveLength(1);
+    expect(
+      nivel?.wikiPage.endsWith("/jogo-teste/levels/forest-of-illusion-4.md"),
+    ).toBe(true);
   });
 
   it("normaliza chaves kebab-case para camelCase no índice", () => {
@@ -124,9 +127,23 @@ describe("loadKnowledge — integração com as páginas reais de SMW", () => {
   it("carrega o mundo curado completo", () => {
     expect(index.areas).toHaveLength(6);
     expect(index.levels.length).toBeGreaterThanOrEqual(20);
-    expect(index.powerUps).toHaveLength(3);
+    expect(index.items).toHaveLength(3);
     expect(index.bosses).toHaveLength(5);
     expect(index.switchPalaces.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("mapeia itens e bosses para o modelo canônico preservando as evidências de SMW", () => {
+    const cape = index.items.find((item) => item.id === "cape-feather");
+    expect(cape?.wikiPage).toBe(
+      "openwiki/super-mario-world/power-ups/cape-feather.md",
+    );
+    expect(cape?.unlocks).toEqual([]);
+    expect(cape?.recommendedFor).toContain("castelos");
+
+    const iggy = index.bosses.find((boss) => boss.id === "iggy");
+    expect(iggy?.level).toBe("iggys-castle");
+    expect(iggy?.wikiPage).toBe("openwiki/super-mario-world/bosses/iggy.md");
+    expect(index.areas.every((area) => Array.isArray(area.prerequisites))).toBe(true);
   });
 
   it("responde o gating canônico validado na Super Mario Wiki", () => {

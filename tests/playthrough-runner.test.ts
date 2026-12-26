@@ -43,6 +43,21 @@ describe("parseFita", () => {
     const json = JSON.stringify({ entries: [] });
     expect(() => parseFita(json)).toThrowError(/sessionId/);
   });
+
+  it("aceita item_acquired como telemetria canônica", () => {
+    const json = JSON.stringify({
+      sessionId: "s1",
+      entries: [
+        {
+          delayMs: 0,
+          topic: "game/telemetry/item_acquired",
+          data: { item: "mothwing-cloak" },
+        },
+      ],
+    });
+    const fita = parseFita(json);
+    expect(fita.timed[0]?.event.type).toBe("game/telemetry/item_acquired");
+  });
 });
 
 describe("runPlaythrough", () => {
