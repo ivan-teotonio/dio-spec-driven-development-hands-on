@@ -101,6 +101,34 @@ openwiki visualize openwiki --export site/graph   # export estático (hospedáve
 
 O contrato de eventos (8 tópicos, payloads tipados) está em `src/domain/events/game-events.ts` e documentado no [ARCHITECTURE.md](./ARCHITECTURE.md).
 
+## O jogo escolhido e as decisões
+
+- **Jogo escolhido**: Hollow Knight (segundo jogo), junto ao Super Mario World (primeiro), na mesma interface e motor determinístico.
+- **Decisões da spec**: envelope `game` (ausente = `super-mario-world`); motor único dirigido por `GameDefinition`/`ProfileConfig`; wiki única por jogo em `openwiki/<game-slug>/`; `item_acquired` canônico; `WorldAdvisor` por jogo com escopo/prefixo `openwiki/<game>/`.
+- **O que ficou de fora**: captura/OCR de screenshot, LLM no caminho determinístico, UI, Kafka/RabbitMQ, persistência/replay, TLS/autenticação MQTT, agente reagindo a cada evento, cobrir Hollow Knight inteiro na wiki, duplicar regras/perfis por jogo, criar eventos prefixados por jogo.
+
+## Como o motor separa o que é comum do que é de cada jogo
+
+- O motor (`PlayerProfiler`/`ProgressionAdvisor`) é genérico: mesma pipeline (gating > preparo para boss > próximo objetivo), mesmos eventos canônicos e dedupe. Não há `if (game === ...)`.
+- Cada jogo fornece `GameDefinition`/`ProfileConfig`: índice da wiki, thresholds/sinais de perfil, regras de progressão e estratégia de evidência específicas.
+
+## Como rodar a demo do jogo novo
+
+Comando:
+
+```bash
+npm run demo -- jogo=hollow-knight fita=casual speed=0.1
+```
+
+Exemplo de saída do console (recomendações do Hollow Knight):
+
+```text
+▶ Game Copilot — hollow-knight · fita "casual" (speed 0.1x)
+[120ms] [progression-advisor] · hollow-knight (perfil: casual)
+  Para entrar em Crystal Peak, você precisa de Lumafly Lantern — ilumina passagens escuras.
+  evidência: openwiki/hollow-knight/items/lumafly-lantern.md
+```
+
 ## Estrutura
 
 ```text
