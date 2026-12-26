@@ -6,7 +6,7 @@ Assistente de gameplay: a telemetria do jogo atravessa um barramento de eventos,
 
 | Documento | O que define |
 |---|---|
-| [SCOPE.md](./SCOPE.md) | Escopo, tese, as 13 decisões registradas, non-goals, estágios e checklist |
+| [SCOPE.md](./SCOPE.md) | Escopo, tese, as decisões registradas, non-goals, estágios e checklist |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Componentes, contratos (eventos, perfis), base de conhecimento, fitas de demo, testes |
 
 Em conflito entre código e documentos, **os documentos vencem** — e devem ser atualizados se uma decisão mudar (decisões são do Thiago; registre na tabela do SCOPE.md §4).
@@ -22,24 +22,29 @@ Em conflito entre código e documentos, **os documentos vencem** — e devem ser
 - [x] **Etapa 06 — concluída** (`v0.6`): upgrade NestJS 11 → 12 (ESM-only, Standard Schema) — a observabilidade nativa (`@nestjs/observe`) fica disponível para quando o projeto precisar
 - [x] **Etapa 07 — concluída** (`v0.7`): transporte MQTT real (Issue #35, ticket #36) — EMQX 5 via podman compose, `MqttEventBus` sobre `@nestjs/microservices` (QoS 1 + `drain`), `npm run demo` com observador MQTTX; `@nestjs/event-emitter` removido do runtime, testes com double do contrato — ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md)
 - [x] **Etapa 08 — concluída** (`v0.8`): `WorldAdvisor` em Python (Issue #38, tickets #39/#40) — agente separado assinando só `game/profile_changed`, retrieval MCP da prosa da wiki, LangChain/OpenRouter (Gemma 4 31B pago) com structured output, publicação em `game/recommendations` com `evidence.wikiPage` real e falha fechada; fakes de MCP/LLM/barramento na suíte — ver [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md) e [README do agente](./agents/world-advisor/README.md)
+- [x] **Etapa 09 — concluída** (`v0.9`): **multi-jogo com Hollow Knight** — envelope `game` (ausente = `super-mario-world`; derivados propagam; slug desconhecido = falha fechada), `game/telemetry/item_acquired`, wiki `openwiki/hollow-knight/` (recorte curado) e índice canônico (`KnowledgeItem`/`items`, `area.prerequisites`, `boss.level`), `GameRegistry`/`GameDefinition`/`ProfileConfig` (motor único sem branch por slug), regras do HK (gating, preparo, próximo objetivo), fitas por jogo + `jogo=` no demo, `WorldAdvisor` por jogo e docs/glossário multi-jogo — ver [GLOSSARY.md](./GLOSSARY.md) e [SCOPE.md](./SCOPE.md) §4 (#18–#26)
 
 ## Fluxo de trabalho por etapa
 
 1. **Um ticket por vez, na ordem da fronteira** (issues com blockers fechados, ver §6). Cada **ticket** = uma branch `ticket/<issue>-<slug>` + um **PR próprio** para a `main` com `Closes #N` no corpo — o merge no fechamento do ticket (verde: TDD/review) mantém a `main` sempre com código funcional. A branch é **removida após o merge**; o PR merged continua acessível e, em ordem, conta a evolução do projeto.
-2. Etapas com conteúdo de conhecimento (01, 10) são **manuais com apoio do agente** (Thiago roda o OpenWiki; o agente converte/valida páginas). Estágios de código seguem TDD.
+2. Etapas com conteúdo de conhecimento (01, 09 e 10) são **manuais com apoio do agente** (Thiago roda o OpenWiki; o agente converte/valida páginas). Estágios de código seguem TDD.
 3. Estágios gravados (07 — transporte MQTT; 08 — `WorldAdvisor`) estão concluídos. Outros estágios gravados só existem como gravação: se estiver trabalhando fora de gravação, pare no preparo dos artefatos e confirme com o Thiago.
 
 ## Decisões vinculantes (não reabrir sem o Thiago)
 
-- **Jogo**: Super Mario World. Vocabulário Mario em código, wiki e glossário — *Avoid*: "quest", "batalha" (são `level`, `boss_engaged`, power-ups).
-- **Camada de conhecimento única**: `openwiki/` no formato OKF v0.2, commitada, **organizada por jogo** (`openwiki/<game-slug>/` — jogo novo = pasta nova). O motor de regras consome o **frontmatter** (via knowledge-loader); o agente consome a **prosa**. Não criar `graph.ts` paralelo. **A wiki contém apenas conhecimento de jogo** — nada de documentação de projeto.
-- **LLM só no WorldAdvisor**: `PlayerProfiler` e `ProgressionAdvisor` são regras puras, determinísticos e testáveis. Non-goal: agente reagir a cada evento. O `WorldAdvisor` é um processo Python separado (`agents/world-advisor/`): assina só `game/profile_changed`, consulta a prosa da wiki via MCP e publica dica em pt-BR com `evidence.wikiPage` efetivamente lida — nunca inventa página, nunca publica em falha. Modelo default `google/gemma-4-31b-it` (pago) via OpenRouter; ver [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md).
-- **Perfis**: `casual`, `completionist`, `speedrunner` — inferidos por agregação de eventos (com timestamps), publicados como `game/profile_changed`.
-- **Transporte**: MQTT real via `@nestjs/microservices` com EMQX 5 sem credenciais; `EventBusService` é contrato abstrato e `MqttEventBus` a única implementação de runtime — **sem barramento in-memory**. Os 7 tópicos `game/#` usam QoS 1 e `drain()` antes de fechar. Ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md).
+- **Jogos e vocabulário**: Super Mario World (primeiro) e Hollow Knight (segundo, recorte curado) na mesma interface. O `GLOSSARY.md` tem núcleo canônico game-agnostic + vocabulário por jogo. *Avoid* global: "quest" e "batalha" (são `level`, `boss_engaged`, `item`/power-up).
+- **Identidade do jogo**: todo evento tem envelope aditivo `{ type, game, sessionId, ts, data }`; `game` ausente = `super-mario-world`; derivados propagam `game`; slug desconhecido em runtime é ignorado com log (falha fechada); estado de sessão indexado por `(game, sessionId)`.
+- **Camada de conhecimento única multi-jogo**: `openwiki/` no formato OKF v0.2, commitada, **organizada por jogo** (`openwiki/<game-slug>/` — jogo novo = pasta nova com `schema.md` + schema/mapper). Boot descobre todos os jogos e monta `GameRegistry` fail-fast; `check:wiki` valida cada jogo pelo próprio schema. O motor consome o **frontmatter** normalizado no índice canônico (`KnowledgeItem`/`items`, `area.prerequisites`, `boss.level`); o agente consome a **prosa**. O frontmatter de SMW no disco e seus caminhos de evidência são preservados. Não criar `graph.ts` paralelo. **A wiki contém apenas conhecimento de jogo** — nada de documentação de projeto.
+- **Motor único dirigido por `GameDefinition`/`ProfileConfig`**: `PlayerProfiler`/`ProgressionAdvisor` são regras puras, determinísticas e testáveis, sem `if (game === ...)`; toda particularidade do jogo mora na definição/configuração. Eventos canônicos compartilhados (os 5 atuais + `item_acquired`); nunca tópicos prefixados por jogo.
+- **LLM só no WorldAdvisor**: non-goal: agente reagir a cada evento. O `WorldAdvisor` é um processo Python separado (`agents/world-advisor/`): assina só `game/profile_changed`, lê `game`, consulta a prosa da wiki via MCP no escopo/prefixo `openwiki/<game>/`, rejeita `wikiPage` fora do prefixo e publica dica em pt-BR com `evidence.wikiPage` efetivamente lida — nunca inventa página, nunca publica em falha; dedupe por `(game, sessionId, perfil)` e recomendação carrega `game`. Modelo default `google/gemma-4-31b-it` (pago) via OpenRouter; ver [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md).
+- **Perfis**: `casual`, `completionist`, `speedrunner` são globais — inferidos por agregação de eventos (com timestamps) usando sinais/thresholds do `ProfileConfig` do jogo, publicados como `game/profile_changed`.
+- **Fitas e demo**: fitas em `src/game/fitas/<game-slug>/<perfil>.json` com `"game"` no topo; o runner injeta `game` em todo evento. `npm run demo -- jogo=<slug> fita=<perfil> speed=<n>` (default `jogo=super-mario-world`); console exibe o jogo no cabeçalho.
+- **Transporte**: MQTT real via `@nestjs/microservices` com EMQX 5 sem credenciais; `EventBusService` é contrato abstrato e `MqttEventBus` a única implementação de runtime — **sem barramento in-memory**. Os tópicos `game/#` usam QoS 1 e `drain()` antes de fechar. Ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md).
 
 ## Contratos e detalhes
 
-- Non-goals do projeto (não implementar): captura/OCR de screenshot, LLM no caminho determinístico, UI, Kafka/RabbitMQ, persistência/replay, TLS/autenticação MQTT, agente reagindo a cada evento.
+- Non-goals do projeto (não implementar): captura/OCR de screenshot, LLM no caminho determinístico, UI, Kafka/RabbitMQ, persistência/replay, TLS/autenticação MQTT, agente reagindo a cada evento, cobrir o Hollow Knight inteiro na wiki (só o recorte curado de 5 áreas/bosses/itens), duplicar regras/perfis por jogo ou criar eventos prefixados por jogo.
+- O gate da demo do Hollow Knight é entrar em `crystal-peak` sem `lumafly-lantern` → recomendação de gating apontando o item; SMW mantém o loop da Forest of Illusion.
 
 ## Agent skills
 
@@ -57,7 +62,7 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the project root. See `docs/a
 
 ### Naming
 
-The `Avoid:` lists in `GLOSSARY.md` bind identifiers too — reviewers treat them as the naming standard. Vocabulário do domínio é o do jogo (Super Mario World): *Avoid* "quest" e "batalha" — see `GLOSSARY.md` e `SCOPE.md` §4.
+The `Avoid:` lists in `GLOSSARY.md` bind identifiers too — reviewers treat them as the naming standard. Vocabulário do domínio é o núcleo canônico game-agnostic + vocabulário por jogo (Super Mario World e Hollow Knight): *Avoid* global "quest" e "batalha" — see `GLOSSARY.md` e `SCOPE.md` §4.
 
 <!-- OPENWIKI:START -->
 
