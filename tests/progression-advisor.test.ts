@@ -104,10 +104,104 @@ const FIXTURE_INDEX: KnowledgeIndex = {
   ],
 };
 
+function hollowKnightFixtureIndex(): KnowledgeIndex {
+  const hkLevel = (id: string, area: string): KnowledgeLevel => ({
+    id,
+    name: id,
+    area,
+    kind: "main",
+    exits: [],
+    prerequisites: [],
+    rewards: [],
+    boss: true,
+    wikiPage: `openwiki/hollow-knight/levels/${id}.md`,
+  });
+  return {
+    game: "hollow-knight",
+    areas: [
+      {
+        id: "forgotten-crossroads",
+        name: "Forgotten Crossroads",
+        order: 1,
+        unlocks: ["greenpath"],
+        prerequisites: [],
+        wikiPage: "openwiki/hollow-knight/areas/forgotten-crossroads.md",
+      },
+      {
+        id: "greenpath",
+        name: "Greenpath",
+        order: 2,
+        unlocks: ["fungal-wastes"],
+        prerequisites: [],
+        wikiPage: "openwiki/hollow-knight/areas/greenpath.md",
+      },
+      {
+        id: "fungal-wastes",
+        name: "Fungal Wastes",
+        order: 3,
+        unlocks: [],
+        prerequisites: ["mothwing-cloak"],
+        wikiPage: "openwiki/hollow-knight/areas/fungal-wastes.md",
+      },
+      {
+        id: "city-of-tears",
+        name: "City of Tears",
+        order: 4,
+        unlocks: [],
+        prerequisites: ["city-crest"],
+        wikiPage: "openwiki/hollow-knight/areas/city-of-tears.md",
+      },
+      {
+        id: "crystal-peak",
+        name: "Crystal Peak",
+        order: 5,
+        unlocks: [],
+        prerequisites: ["lumafly-lantern"],
+        wikiPage: "openwiki/hollow-knight/areas/crystal-peak.md",
+      },
+    ],
+    levels: [
+      hkLevel("false-knight-arena", "forgotten-crossroads"),
+      hkLevel("hornet-arena", "greenpath"),
+      hkLevel("mantis-lords-arena", "fungal-wastes"),
+      hkLevel("soul-master-arena", "city-of-tears"),
+      hkLevel("crystal-guardian-arena", "crystal-peak"),
+    ],
+    switchPalaces: [],
+    items: [
+      {
+        id: "lumafly-lantern",
+        name: "Lumafly Lantern",
+        effect: "ilumina passagens escuras",
+        unlocks: ["crystal-peak"],
+        recommendedFor: ["crystal-peak", "crystal-guardian"],
+        wikiPage: "openwiki/hollow-knight/items/lumafly-lantern.md",
+      },
+      {
+        id: "mantis-claw",
+        name: "Mantis Claw",
+        effect: "permite agarrar e saltar das paredes",
+        unlocks: [],
+        recommendedFor: ["fungal-wastes", "mantis-lords"],
+        wikiPage: "openwiki/hollow-knight/items/mantis-claw.md",
+      },
+    ],
+    bosses: [
+      {
+        id: "false-knight",
+        name: "False Knight",
+        level: "false-knight-arena",
+        defeatedUnlocks: [],
+        wikiPage: "openwiki/hollow-knight/bosses/false-knight.md",
+      },
+    ],
+  };
+}
+
 function fixtureRegistry(): GameRegistry {
   return new GameRegistry([
     ["super-mario-world", FIXTURE_INDEX],
-    ["hollow-knight", { ...FIXTURE_INDEX, game: "hollow-knight" }],
+    ["hollow-knight", hollowKnightFixtureIndex()],
   ]);
 }
 
@@ -209,6 +303,135 @@ describe("ProgressionAdvisor (pela seam do barramento)", () => {
       expect.stringContaining("jogo-inexistente"),
     );
     warn.mockRestore();
+  });
+
+  describe("Hollow Knight (regras determinísticas genéricas)", () => {
+    const HK = "hollow-knight";
+
+    it("gating: entrar em crystal-peak sem lumafly-lantern recomenda o item e sua página", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 1, { area: "crystal-peak" }, HK),
+      );
+
+      expect(recommendations).toHaveLength(1);
+      const rec = recommendations[0];
+      expect(rec?.game).toBe(HK);
+      expect(rec?.message).toContain("Crystal Peak");
+      expect(rec?.message).toContain("Lumafly Lantern");
+      expect(rec?.evidence.wikiPage).toBe(
+        "openwiki/hollow-knight/items/lumafly-lantern.md",
+      );
+    });
+
+    it("gating some após o item ser adquirido e o motor volta ao próximo objetivo", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 1, { area: "crystal-peak" }, HK),
+      );
+      expect(recommendations.at(-1)?.message).toContain("Lumafly Lantern");
+
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.itemAcquired,
+          "hk1",
+          2,
+          { item: "lumafly-lantern" },
+          HK,
+        ),
+      );
+      expect(recommendations.at(-1)?.message).toContain("Próximo objetivo");
+      expect(recommendations.at(-1)?.message).toContain("Forgotten Crossroads");
+      expect(recommendations.at(-1)?.evidence.wikiPage).toBe(
+        "openwiki/hollow-knight/areas/forgotten-crossroads.md",
+      );
+    });
+
+    it("preparo: boss_engaged recomenda item com recommended-for compatível com boss/level/área", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.bossEngaged, "hk1", 1, {
+          boss: "mantis-lords",
+          level: "mantis-lords-arena",
+        }, HK),
+      );
+
+      expect(recommendations).toHaveLength(1);
+      expect(recommendations[0]?.message).toContain("Mantis Claw");
+      expect(recommendations[0]?.evidence.wikiPage).toBe(
+        "openwiki/hollow-knight/items/mantis-claw.md",
+      );
+
+      bus.publish(
+        makeEvent(GAME_TOPIC.bossEngaged, "hk2", 1, {
+          boss: "crystal-guardian",
+          level: "crystal-guardian-arena",
+        }, HK),
+      );
+      expect(recommendations.at(-1)?.message).toContain("Lumafly Lantern");
+      expect(recommendations.at(-1)?.evidence.wikiPage).toBe(
+        "openwiki/hollow-knight/items/lumafly-lantern.md",
+      );
+    });
+
+    it("próximo objetivo é a primeira área por order sem boss derrotado e avança ao concluir a arena", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 1, { area: "greenpath" }, HK),
+      );
+      expect(recommendations.at(-1)?.message).toContain("Forgotten Crossroads");
+      expect(recommendations.at(-1)?.evidence.wikiPage).toBe(
+        "openwiki/hollow-knight/areas/forgotten-crossroads.md",
+      );
+
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.levelCompleted,
+          "hk1",
+          2,
+          { level: "false-knight-arena", exit: "normal", durationMs: 90_000 },
+          HK,
+        ),
+      );
+      expect(recommendations.at(-1)?.message).toContain("Greenpath");
+      expect(recommendations.at(-1)?.evidence.wikiPage).toBe(
+        "openwiki/hollow-knight/areas/greenpath.md",
+      );
+    });
+
+    it("prioridade gating > preparo > objetivo e no máximo 1 recomendação por gatilho", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "hk1", 1, { area: "crystal-peak" }, HK),
+      );
+      bus.publish(
+        makeEvent(GAME_TOPIC.bossEngaged, "hk1", 2, {
+          boss: "crystal-guardian",
+          level: "crystal-guardian-arena",
+        }, HK),
+      );
+
+      expect(recommendations).toHaveLength(1);
+      expect(recommendations[0]?.message).toContain("Para entrar em Crystal Peak");
+      expect(recommendations[0]?.message).not.toContain("Boss em");
+    });
+
+    it("isola estado e recomendações de sessões homônimas em jogos diferentes", () => {
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "same", 1, { area: "yoshis-island" }),
+      );
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.areaEntered,
+          "same",
+          2,
+          { area: "crystal-peak" },
+          HK,
+        ),
+      );
+
+      expect(recommendations).toHaveLength(2);
+      expect(recommendations[0]?.game).toBe("super-mario-world");
+      expect(recommendations[1]?.game).toBe(HK);
+      expect(recommendations[1]?.evidence.wikiPage).toContain(
+        "openwiki/hollow-knight/",
+      );
+    });
   });
 });
 

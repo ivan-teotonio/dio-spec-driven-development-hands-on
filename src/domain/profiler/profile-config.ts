@@ -63,14 +63,3 @@ export const HK_PROFILE_CONFIG: ProfileConfig = {
   nonNormalExitsAsDeviation: true,
   signals: HK_SIGNALS,
 };
-
-export const PROFILE_CONFIGS: Readonly<Record<string, ProfileConfig>> = {
-  "super-mario-world": SMW_PROFILE_CONFIG,
-  "hollow-knight": HK_PROFILE_CONFIG,
-};
-
-export function profileConfigForGame(
-  game: string,
-): ProfileConfig | undefined {
-  return PROFILE_CONFIGS[game];
-}

@@ -1,4 +1,15 @@
-import { type PlayerProfile } from "../events/game-events.js";
+// As regras puras de progressão — sem Nest, testáveis sem framework.
+// O motor é genérico sobre a `GameDefinition`: prioridade gating > preparo
+// para boss > próximo objetivo, no máximo 1 recomendação por gatilho.
+
+import {
+  DEFAULT_GAME,
+  type PlayerProfile,
+} from "../events/game-events.js";
+import {
+  type GameDefinition,
+  type GatingHint,
+} from "../knowledge/game-definition.js";
 import {
   type KnowledgeIndex,
   type KnowledgeLevel,
@@ -21,7 +32,8 @@ export interface PlayerWorldState {
 export function emptyWorldState(
   sessionId: string,
   profile: PlayerProfile,
-  game = "super-mario-world",
+  game = DEFAULT_GAME,
+  initialArea = "",
 ): PlayerWorldState {
   return {
     game,
@@ -31,7 +43,7 @@ export function emptyWorldState(
     secretExitsTaken: [],
     bossesDefeated: [],
     itemsAcquired: [],
-    currentArea: "yoshis-island",
+    currentArea: initialArea,
   };
 }
 
@@ -88,14 +100,15 @@ export function observeWorld(
   return next;
 }
 
-/** A primeira área (pela ordem) cujo boss ainda não foi derrotado. */
+/** A primeira área (pela ordem, pulando as ignoradas) sem o boss principal derrotado. */
 export function nextGoalArea(
   index: KnowledgeIndex,
   state: PlayerWorldState,
+  ignoredAreas: readonly string[] = [],
 ): { area: string; level: KnowledgeLevel } | undefined {
   const order = [...index.areas].sort((a, b) => a.order - b.order);
   for (const area of order) {
-    if (area.id === "star-road") continue;
+    if (ignoredAreas.includes(area.id)) continue;
     const bossLevel = index.levels.find(
       (level) =>
         level.area === area.id && level.boss && level.kind === "main",
@@ -112,68 +125,66 @@ export function nextGoalArea(
   return undefined;
 }
 
+function recommend(
+  state: PlayerWorldState,
+  hint: GatingHint,
+): ProgressionRecommendation {
+  return {
+    source: "progression-advisor",
+    profile: state.profile,
+    message: hint.message,
+    evidence: hint.evidence,
+  };
+}
+
 export function progressionRecommendation(
-  index: KnowledgeIndex,
+  definition: GameDefinition,
   state: PlayerWorldState,
 ): ProgressionRecommendation | undefined {
-  // 1. O gating: nível cuja saída normal aponta para si mesmo (o loop da
-  // Forest of Illusion) — o progresso exige o secret daquele nível.
-  const looped = state.completedLevels.find((levelId) => {
-    const level = index.levels.find((l) => l.id === levelId);
-    const normal = level?.exits.find((exit) => exit.kind === "normal");
-    return normal !== undefined && normal.goesTo === levelId;
-  });
-  if (looped !== undefined) {
-    const level = index.levels.find((l) => l.id === looped);
-    const secret = level?.exits.find((exit) => exit.kind === "secret");
-    if (level !== undefined && secret !== undefined) {
-      return {
-        source: "progression-advisor" as AdvisorSource,
-        profile: state.profile,
-        message: `A saída normal de ${looped} não progride — o caminho é a saída secreta, que leva a ${secret.goesTo}.`,
-        evidence: { wikiPage: level.wikiPage },
-      };
+  const { index, progression } = definition;
+
+  // 1. Gating: primeiro handler configurado que encontrar um bloqueio.
+  const gatingContext = { index, state, evidence: progression.evidence };
+  for (const handler of progression.gatingHandlers) {
+    const hint = handler(gatingContext);
+    if (hint !== undefined) return recommend(state, hint);
+  }
+
+  // 2. Preparo para boss: item recomendado para o contexto ainda não adquirido.
+  if (state.bossEngaged !== undefined && progression.preparation !== undefined) {
+    const preparation = progression.preparation;
+    const contexts = preparation.contexts(index, state);
+    if (contexts.length > 0) {
+      const item = index.items.find(
+        (candidate) =>
+          !state.itemsAcquired.includes(candidate.id) &&
+          candidate.recommendedFor.some((context) =>
+            contexts.includes(context),
+          ),
+      );
+      if (item !== undefined) {
+        return recommend(state, {
+          message: preparation.message(item, index, state),
+          evidence: progression.evidence.item(item),
+        });
+      }
     }
   }
 
-  // 2. O item de preparo: o boss engajado sem o item recomendado do contexto.
-  if (state.bossEngaged !== undefined) {
-    const level = index.levels.find(
-      (l) => l.id === state.bossEngaged?.level,
-    );
-    const item = index.items.find(
-      (candidate) =>
-        candidate.recommendedFor.includes("castelos") &&
-        !state.itemsAcquired.includes(candidate.id) &&
-        level !== undefined,
-    );
-    if (item !== undefined) {
-      return {
-        source: "progression-advisor" as AdvisorSource,
-        profile: state.profile,
-        message: `Boss em ${level?.name ?? state.bossEngaged.level}: leve o ${item.name} — ${item.effect}.`,
-        evidence: { wikiPage: item.wikiPage },
-      };
-    }
-  }
-
-  // 3. O próximo objetivo: a primeira área sem o boss derrotado.
-  const goal = nextGoalArea(index, state);
+  // 3. Próximo objetivo: primeira área cujo boss principal não foi derrotado.
+  const goal = nextGoalArea(index, state, progression.ignoredAreas);
   if (goal !== undefined) {
     const area = index.areas.find((candidate) => candidate.id === goal.area);
     if (area !== undefined) {
-      return {
-        source: "progression-advisor" as AdvisorSource,
-        profile: state.profile,
-        message: `Próximo objetivo: progredir na área ${goal.area} até o castelo ${goal.level.name}.`,
-        evidence: { wikiPage: area.wikiPage },
-      };
+      return recommend(state, {
+        message: progression.nextGoal.message({ area, level: goal.level }),
+        evidence: progression.evidence.area(area),
+      });
     }
   }
   return undefined;
 }
 
 export function levelWithSecret(index: KnowledgeIndex, id: string) {
-  const level: KnowledgeLevel | undefined = index.levels.find((l) => l.id === id);
-  return level;
+  return index.levels.find((level) => level.id === id);
 }
