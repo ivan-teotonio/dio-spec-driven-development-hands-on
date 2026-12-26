@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
@@ -9,6 +9,8 @@ import {
   type KnowledgeLevel,
   type KnowledgeSwitchPalace,
 } from "../../domain/knowledge/knowledge-index.js";
+import { GameRegistry } from "../../domain/knowledge/game-registry.js";
+import { loadGameSchema } from "./wiki-schema.js";
 
 export class KnowledgeLoaderError extends Error {
   constructor(message: string) {
@@ -17,32 +19,29 @@ export class KnowledgeLoaderError extends Error {
   }
 }
 
-const ENTITY_DIRS = [
-  "areas",
-  "levels",
-  "power-ups",
-  "items",
-  "bosses",
-  "switch-palaces",
-] as const;
+export class WikiValidationError extends Error {
+  constructor(readonly failures: string[]) {
+    super(`wiki inválida (${failures.length} problema(s))`);
+    this.name = "WikiValidationError";
+  }
+}
 
-const REQUIRED_FIELDS: Record<string, readonly string[]> = {
-  area: ["id", "name", "order", "unlocks"],
-  level: ["id", "name", "area", "kind", "exits", "prerequisites", "rewards", "boss"],
-  "switch-palace": ["id", "name", "unlocks"],
-  "power-up": ["id", "name", "effect", "recommendedFor"],
-  item: ["id", "name", "effect"],
-  boss: ["id", "name", "castle", "defeatedUnlocks"],
-};
+const META_PAGES = new Set([
+  "INSTRUCTIONS.md",
+  "quickstart.md",
+  "index.md",
+  "schema.md",
+  "world-map.md",
+]);
 
-const TYPE_BY_DIR: Record<string, string> = {
-  areas: "area",
-  levels: "level",
-  "power-ups": "power-up",
-  items: "item",
-  bosses: "boss",
-  "switch-palaces": "switch-palace",
-};
+const CANONICAL_TYPES = new Set([
+  "area",
+  "level",
+  "switch-palace",
+  "power-up",
+  "item",
+  "boss",
+]);
 
 function toCamel(key: string): string {
   return key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -116,45 +115,59 @@ function wikiPath(...parts: string[]): string {
   return parts.join("/").split(sep).join("/").replace(/\/+/g, "/");
 }
 
-export function loadKnowledge(gameSlug: string, root = "openwiki"): KnowledgeIndex {
-  const gameDir = join(root, gameSlug);
-  if (!existsSync(gameDir)) {
-    throw new KnowledgeLoaderError(`${gameDir}: base de conhecimento do jogo ausente`);
+function walkEntityFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    if (entry.startsWith(".")) continue;
+    const path = join(dir, entry);
+    if (statSync(path).isDirectory()) {
+      out.push(...walkEntityFiles(path));
+    } else if (entry.endsWith(".md") && !META_PAGES.has(entry)) {
+      out.push(path);
+    }
   }
+  return out;
+}
 
+function readEntityPages(
+  gameSlug: string,
+  gameDir: string,
+  root: string,
+): { schema: Record<string, readonly string[]>; pages: EntityPage[] } {
+  const schema = loadGameSchema(gameDir, gameSlug);
   const pages: EntityPage[] = [];
-
-  for (const dir of ENTITY_DIRS) {
-    const dirPath = join(gameDir, dir);
-    if (!existsSync(dirPath)) continue;
-    const files = readdirSync(dirPath).filter(
-      (f) => f.endsWith(".md") && f !== "index.md",
-    );
-    const expectedType = TYPE_BY_DIR[dir];
-    if (!expectedType) {
+  for (const path of walkEntityFiles(gameDir)) {
+    const text = readFileSync(path, "utf8");
+    const data = schemaData(text, path);
+    const type = data["type"];
+    if (typeof type !== "string" || !CANONICAL_TYPES.has(type)) {
       throw new KnowledgeLoaderError(
-        `${dirPath}: diretório de entidades desconhecido`,
+        `${path}: type desconhecido ${JSON.stringify(type)}`,
       );
     }
-    for (const file of files) {
-      const path = join(dirPath, file);
-      const text = readFileSync(path, "utf8");
-      const data = schemaData(text, path);
-      const type = data["type"];
-      if (typeof type !== "string" || type !== expectedType) {
-        throw new KnowledgeLoaderError(
-          `${path}: "type" esperado "${expectedType}", recebido ${JSON.stringify(type)}`,
-        );
-      }
-      requireFields(data, REQUIRED_FIELDS[expectedType] ?? [], path);
-      pages.push({
-        type: expectedType,
-        data: normalizeObject(data),
-        wikiPage: wikiPath(root, gameSlug, dir, file),
-      });
+    if (!(type in schema)) {
+      throw new KnowledgeLoaderError(
+        `${path}: type "${type}" não declarado no schema.md do jogo`,
+      );
     }
+    requireFields(data, schema[type] ?? [], path);
+    const sources = data.sources;
+    if (!Array.isArray(sources) || sources.length === 0) {
+      throw new KnowledgeLoaderError(
+        `${path}: fontes obrigatórias ("sources") ausentes`,
+      );
+    }
+    const relative = path.slice(gameDir.length + 1).split(sep).join("/");
+    pages.push({
+      type,
+      data: normalizeObject(data),
+      wikiPage: wikiPath(root, gameSlug, relative),
+    });
   }
+  return { schema, pages };
+}
 
+function buildIndex(gameSlug: string, pages: EntityPage[]): KnowledgeIndex {
   const entries = (type: string) => pages.filter((p) => p.type === type);
 
   const areas: KnowledgeArea[] = entries("area").map(({ data, wikiPage }) => ({
@@ -222,4 +235,76 @@ export function loadKnowledge(gameSlug: string, root = "openwiki"): KnowledgeInd
     items,
     bosses,
   };
+}
+
+export function loadKnowledge(gameSlug: string, root = "openwiki"): KnowledgeIndex {
+  const gameDir = join(root, gameSlug);
+  if (!existsSync(gameDir)) {
+    throw new KnowledgeLoaderError(`${gameDir}: base de conhecimento do jogo ausente`);
+  }
+  try {
+    const { pages } = readEntityPages(gameSlug, gameDir, root);
+    return buildIndex(gameSlug, pages);
+  } catch (error) {
+    if (error instanceof KnowledgeLoaderError) throw error;
+    throw new KnowledgeLoaderError(
+      `${gameDir}: ${(error as Error).message}`,
+    );
+  }
+}
+
+export function discoverGameSlugs(root = "openwiki"): string[] {
+  if (!existsSync(root)) {
+    throw new KnowledgeLoaderError(`${root}: base de conhecimento ausente`);
+  }
+  return readdirSync(root)
+    .filter((entry) => {
+      if (entry.startsWith(".")) return false;
+      const dir = join(root, entry);
+      return (
+        statSync(dir).isDirectory() && existsSync(join(dir, "schema.md"))
+      );
+    })
+    .sort();
+}
+
+export function loadGameRegistry(root = "openwiki"): GameRegistry {
+  const slugs = discoverGameSlugs(root);
+  if (slugs.length === 0) {
+    throw new KnowledgeLoaderError(`${root}: nenhum jogo com schema.md encontrado`);
+  }
+  const entries: Array<[string, KnowledgeIndex]> = slugs.map((slug) => {
+    try {
+      return [slug, loadKnowledge(slug, root)];
+    } catch (error) {
+      throw new KnowledgeLoaderError(
+        `jogo "${slug}" inválido: ${(error as Error).message}`,
+      );
+    }
+  });
+  return new GameRegistry(entries);
+}
+
+export function validateWiki(root = "openwiki"): {
+  games: string[];
+  pages: number;
+} {
+  const slugs = discoverGameSlugs(root);
+  const failures: string[] = [];
+  let pages = 0;
+  for (const slug of slugs) {
+    const gameDir = join(root, slug);
+    try {
+      const { pages: entityPages } = readEntityPages(slug, gameDir, root);
+      buildIndex(slug, entityPages);
+      pages += entityPages.length;
+    } catch (error) {
+      failures.push((error as Error).message);
+    }
+  }
+  if (slugs.length === 0) {
+    failures.push(`${root}: nenhum jogo com schema.md encontrado`);
+  }
+  if (failures.length > 0) throw new WikiValidationError(failures);
+  return { games: slugs, pages };
 }
