@@ -20,9 +20,12 @@ from pydantic import BaseModel
 
 from .models import GameEvent
 
-GAME_WIKI_PREFIX = "openwiki/super-mario-world/"
 DEFAULT_MODEL = "google/gemma-4-31b-it"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+def wiki_prefix(game: str) -> str:
+    return f"openwiki/{game}/"
 
 
 class AdviceSchema(BaseModel):
@@ -52,18 +55,22 @@ class OpenRouterAdviceModel:
             )
         self._chat = chat.with_structured_output(AdviceSchema)
 
-    def generate(self, profile: str, pages: dict[str, str]) -> Any:
+    def generate(
+        self, profile: str, pages: dict[str, str], game: str = "super-mario-world"
+    ) -> Any:
         page_list = "\n".join(f"- {page}" for page in pages)
         system = (
-            "Você é o WorldAdvisor do Game Copilot. Escreva a dica em português do Brasil, "
-            "curta e acionável. Perfil do jogador: {profile}. "
-            "Cite em wikiPage exatamente uma destas páginas, sem inventar caminhos:\n{pages}"
-        ).format(profile=profile, pages=page_list)
+            "Você é o WorldAdvisor do Game Copilot. Jogo da sessão: {game}. "
+            "Escreva a dica em português do Brasil, curta e acionável. "
+            "Perfil do jogador: {profile}. "
+            "Cite em wikiPage exatamente uma destas páginas de openwiki/{game}/, "
+            "sem inventar caminhos:\n{pages}"
+        ).format(game=game, profile=profile, pages=page_list)
         context = "\n\n".join(f"### {page}\n{content}" for page, content in pages.items())
         return self._chat.invoke(
             [
                 SystemMessage(content=system),
-                HumanMessage(content=f"Prosa da wiki:\n{context}"),
+                HumanMessage(content=f"Prosa da wiki do jogo {game}:\n{context}"),
             ]
         )
 
@@ -153,15 +160,16 @@ class McpWikiRetriever:
         self._limit = limit
         self._sections: dict[str, list[str]] = {}
 
-    def search(self, query: str) -> list[str]:
+    def search(self, query: str, game: str) -> list[str]:
         result = self._caller.call(
             "openwiki_search",
             {"root": self._root, "query": query, "limit": self._limit},
         )
+        prefix = wiki_prefix(game)
         pages: list[str] = []
         for item in result.get("results", []):
             page, _, anchor = item["ref"][0].partition("#")
-            if not page.startswith(GAME_WIKI_PREFIX):
+            if not page.startswith(prefix):
                 continue
             if page not in pages:
                 pages.append(page)

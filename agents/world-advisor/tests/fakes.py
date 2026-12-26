@@ -15,27 +15,33 @@ class FakeWikiRetriever:
     def __init__(self, pages: dict[str, str] | None = None) -> None:
         self.pages = pages or {}
         self.queries: list[str] = []
+        self.games: list[str] = []
+        self.reads: list[str] = []
         self.fail_times = 0
 
-    def search(self, query: str) -> list[str]:
+    def search(self, query: str, game: str) -> list[str]:
         self.queries.append(query)
+        self.games.append(game)
         if self.fail_times > 0:
             self.fail_times -= 1
             raise RuntimeError("MCP indisponível")
         return list(self.pages)
 
     def read(self, page: str) -> str:
+        self.reads.append(page)
         return self.pages[page]
 
 
 class FakeAdviceModel:
     def __init__(self, draft: RecommendationDraft | None = None) -> None:
         self.draft = draft
-        self.calls: list[tuple[str, dict[str, str]]] = []
+        self.calls: list[tuple[str, dict[str, str], str]] = []
         self.fail_times = 0
 
-    def generate(self, profile: str, pages: dict[str, str]) -> RecommendationDraft:
-        self.calls.append((profile, pages))
+    def generate(
+        self, profile: str, pages: dict[str, str], game: str
+    ) -> RecommendationDraft:
+        self.calls.append((profile, pages, game))
         if self.fail_times > 0:
             self.fail_times -= 1
             raise RuntimeError("LLM indisponível")
@@ -132,10 +138,12 @@ def profile_changed(
     profile: str = "completionist",
     session_id: str = "sessao-1",
     ts: int = 123,
+    game: str | None = None,
     **extra: Any,
 ) -> GameEvent:
     return GameEvent(
         type="game/profile_changed",
+        game=game,
         sessionId=session_id,
         ts=ts,
         data={"profile": profile, "confidence": 0.9, "signals": [], **extra},
