@@ -1,6 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   GAME_TOPIC,
+  resolveGame,
+  type GameEvent,
   type PlayerProfile,
 } from "../../domain/events/game-events.js";
 import { EventBusService } from "../event-bus/event-bus.service.js";
@@ -39,16 +41,18 @@ export class ProgressionAdvisorService {
     this.bus.subscribe(GAME_TOPIC.profileChanged, (e) => this.onProfile(e));
   }
 
-  private stateOf(sessionId: string): PlayerWorldState {
-    let state = this.states.get(sessionId);
+  private stateOf(game: string, sessionId: string): PlayerWorldState {
+    const key = `${game}:${sessionId}`;
+    let state = this.states.get(key);
     if (state === undefined) {
-      state = emptyWorldState(sessionId, "casual");
-      this.states.set(sessionId, state);
+      state = emptyWorldState(sessionId, "casual", game);
+      this.states.set(key, state);
     }
     return state;
   }
 
   private onTelemetry(event: {
+    game?: string;
     sessionId: string;
     ts: number;
     type: string;
@@ -60,13 +64,14 @@ export class ProgressionAdvisorService {
       reason?: string;
     };
   }): void {
-    const state = this.stateOf(event.sessionId);
+    const game = resolveGame(event);
+    const state = this.stateOf(game, event.sessionId);
     const next = observeWorld(state, {
       type: event.type,
       ts: event.ts,
       data: event.data,
     });
-    this.states.set(event.sessionId, next);
+    this.states.set(`${game}:${event.sessionId}`, next);
     this.publishIfNew(
       next,
       progressionRecommendation(this.index, next),
@@ -75,13 +80,15 @@ export class ProgressionAdvisorService {
   }
 
   private onProfile(event: {
+    game?: string;
     sessionId: string;
     ts: number;
     data: { profile: PlayerProfile };
   }): void {
-    const state = this.stateOf(event.sessionId);
+    const game = resolveGame(event);
+    const state = this.stateOf(game, event.sessionId);
     const updated: PlayerWorldState = { ...state, profile: event.data.profile };
-    this.states.set(event.sessionId, updated);
+    this.states.set(`${game}:${event.sessionId}`, updated);
     this.publishIfNew(
       updated,
       progressionRecommendation(this.index, updated),
@@ -95,11 +102,13 @@ export class ProgressionAdvisorService {
     ts: number,
   ): void {
     if (recommendation === undefined) return;
-    const key = `${recommendation.profile}:${recommendation.message}`;
-    if (this.lastMessage.get(state.sessionId) === key) return;
-    this.lastMessage.set(state.sessionId, key);
+    const key = `${state.game}:${state.sessionId}`;
+    const dedupe = `${recommendation.profile}:${recommendation.message}`;
+    if (this.lastMessage.get(key) === dedupe) return;
+    this.lastMessage.set(key, dedupe);
     this.bus.publish({
       type: GAME_TOPIC.recommendations,
+      game: state.game,
       sessionId: state.sessionId,
       ts,
       data: {

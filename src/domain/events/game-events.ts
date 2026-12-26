@@ -13,6 +13,15 @@ export const GAME_TOPIC = {
 
 export type GameTopic = (typeof GAME_TOPIC)[keyof typeof GAME_TOPIC];
 
+/** Slug canônico do primeiro jogo; ausência de `game` no envelope equivale a ele. */
+export const DEFAULT_GAME = "super-mario-world";
+
+export function resolveGame(event: { game?: string }): string {
+  return event.game !== undefined && event.game.length > 0
+    ? event.game
+    : DEFAULT_GAME;
+}
+
 export type AreaId =
   | "yoshis-island"
   | "donut-plains"
@@ -62,8 +71,12 @@ export interface RecommendationData {
 }
 
 export interface GameEventBase<T extends GameTopic> {
+  type: T;
+  /** Slug do jogo; ausente equivale a `super-mario-world`. */
+  game?: string;
   sessionId: string;
   ts: number;
+  data: EventPayload<T>;
 }
 
 export type EventPayload<T extends GameTopic> = T extends typeof GAME_TOPIC.areaEntered
@@ -85,6 +98,7 @@ export type EventPayload<T extends GameTopic> = T extends typeof GAME_TOPIC.area
 export type GameEvent<T extends GameTopic = GameTopic> = T extends GameTopic
   ? {
       type: T;
+      game?: string;
       sessionId: string;
       ts: number;
       data: EventPayload<T>;

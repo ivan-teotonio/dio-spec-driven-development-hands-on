@@ -1,19 +1,21 @@
 import { type EventBusService } from "../../application/event-bus/event-bus.service.js";
 import {
+  DEFAULT_GAME,
   GAME_TOPIC,
   type GameEvent,
 } from "../../domain/events/game-events.js";
 
 /**
- * Formata a recomendação para o console: a origem, o perfil, a mensagem e
- * a evidência (a página da wiki que fundamenta a dica).
+ * Formata a recomendação para o console: a origem, o jogo, o perfil, a
+ * mensagem e a evidência (a página da wiki que fundamenta a dica).
  */
 export function formatRecommendation(
   event: GameEvent<"game/recommendations">,
 ): string {
   const { source, profile, message, evidence } = event.data;
+  const game = event.game ?? DEFAULT_GAME;
   return [
-    `[${event.ts}ms] [${source}] (perfil: ${profile})`,
+    `[${event.ts}ms] [${source}] · ${game} (perfil: ${profile})`,
     `  ${message}`,
     `  evidência: ${evidence.wikiPage}`,
   ].join("\n");

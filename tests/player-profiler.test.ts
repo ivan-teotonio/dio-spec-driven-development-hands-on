@@ -12,6 +12,7 @@ interface ProfileChangedView {
   profile: string;
   confidence: number;
   signals: string[];
+  game?: string | undefined;
   sessionId: string;
 }
 
@@ -20,8 +21,9 @@ function makeEvent<T extends GameTopic>(
   sessionId: string,
   ts: number,
   data: Record<string, unknown> = {},
+  game?: string,
 ): GameEvent<T> {
-  return { type: topic, sessionId, ts, data } as unknown as GameEvent<T>;
+  return { type: topic, game, sessionId, ts, data } as unknown as GameEvent<T>;
 }
 
 function publishLevel(
@@ -31,14 +33,21 @@ function publishLevel(
   level: string,
   durationMs: number,
   exit: "normal" | "secret" | "keyhole" = "normal",
+  game?: string,
 ): void {
-  bus.publish(makeEvent(GAME_TOPIC.levelStarted, sessionId, ts, { level }));
+  bus.publish(makeEvent(GAME_TOPIC.levelStarted, sessionId, ts, { level }, game));
   bus.publish(
-    makeEvent(GAME_TOPIC.levelCompleted, sessionId, ts + durationMs, {
-      level,
-      exit,
-      durationMs,
-    }),
+    makeEvent(
+      GAME_TOPIC.levelCompleted,
+      sessionId,
+      ts + durationMs,
+      {
+        level,
+        exit,
+        durationMs,
+      },
+      game,
+    ),
   );
 }
 
@@ -52,7 +61,7 @@ describe("PlayerProfiler (pela seam do barramento)", () => {
     new PlayerProfilerService(bus);
     bus.subscribe("game/profile_changed", (e) => {
       const data = e.data as unknown as Omit<ProfileChangedView, "sessionId">;
-      profiles.push({ ...data, sessionId: e.sessionId });
+      profiles.push({ ...data, game: e.game, sessionId: e.sessionId });
     });
   });
 
@@ -129,5 +138,65 @@ describe("PlayerProfiler (pela seam do barramento)", () => {
     );
 
     expect(profiles.at(-1)?.profile).toBe("completionist");
+  });
+
+  it("propaga o game no profile_changed e usa super-mario-world quando ausente", () => {
+    publishLevel(bus, "s1", 0, "yoshis-island-1", 120_000);
+    publishLevel(bus, "s1", 150_000, "yoshis-island-2", 130_000);
+    bus.publish(
+      makeEvent(GAME_TOPIC.areaEntered, "s1", 300_000, {
+        area: "yoshis-island",
+      }),
+    );
+
+    expect(profiles.at(-1)?.game).toBe("super-mario-world");
+
+    for (let i = 0; i < 5; i++) {
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.areaEntered,
+          "s2",
+          i,
+          { area: "forgotten-crossroads" },
+          "hollow-knight",
+        ),
+      );
+    }
+    expect(profiles.at(-1)?.game).toBe("hollow-knight");
+  });
+
+  it("isola sessões homônimas de jogos diferentes", () => {
+    for (let i = 0; i < 3; i++) {
+      bus.publish(
+        makeEvent(GAME_TOPIC.areaEntered, "s1", i, { area: "yoshis-island" }),
+      );
+    }
+    for (let i = 0; i < 2; i++) {
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.areaEntered,
+          "s1",
+          i,
+          { area: "forgotten-crossroads" },
+          "hollow-knight",
+        ),
+      );
+    }
+    expect(profiles).toHaveLength(0);
+
+    for (let i = 0; i < 3; i++) {
+      bus.publish(
+        makeEvent(
+          GAME_TOPIC.areaEntered,
+          "s1",
+          10 + i,
+          { area: "forgotten-crossroads" },
+          "hollow-knight",
+        ),
+      );
+    }
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]?.game).toBe("hollow-knight");
+    expect(profiles[0]?.sessionId).toBe("s1");
   });
 });
